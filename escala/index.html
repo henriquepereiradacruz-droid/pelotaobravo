@@ -344,7 +344,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 5 (almoço à parte no relatório)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 6 (relatório sem repetição)</div>
 </section>
 </main>
 
@@ -1293,7 +1293,7 @@ function desenharRelatorio(completo){
   y += h2 + 40;
   // ---- blocos que podem quebrar de página ----
   const LIMITE = () => H - (completo ? 90 : 170);
-  const faixa = t => { if (y + 56 + 120 > LIMITE()) novaPagina();
+  const faixa = t => { if (y + 56 + 230 > LIMITE()) novaPagina();
     x.fillStyle = AZUL; x.beginPath(); x.roundRect ? x.roundRect(M, y, L, 56, 6) : x.rect(M, y, L, 56); x.fill();
     fonte(700, 24); x.fillStyle = '#fff'; x.fillText(t, M + 24, y + 37); y += 70; };
   // célula: texto, partes (negrito) ou lista de parágrafos (cada um em linha própria)
@@ -1311,65 +1311,56 @@ function desenharRelatorio(completo){
         const y0 = y + (rh - l.length * lh) / 2 + tam * 0.95; l.forEach((ln, j) => pintaRica(ln, cx + pad, y0 + j * lh, tam, cab ? AZUL : TX, false)); cx += ws[i]; });
       y += rh;
     };
-    if (y + 50 + 60 > LIMITE()) novaPagina();
+    if (y + 50 + 150 > LIMITE()) novaPagina();
     desenhaLinha(cols.map(c => c.t), true); linhas.forEach(l => desenhaLinha(l, false)); y += 34;
   };
-  // ---- 1. Plantão do bloco ----
-  faixa('1. PLANTÃO DO BLOCO ABMPR');
-  tabela([{t: 'Serviço', w: .22}, {t: 'Militar (Posto/Grad, Nome Completo)', w: .53}, {t: 'Telefone', w: .25}],
-    R.plantao.map(n => [[{t: 'PLANTÃO', b: true}], partesNome(n), telDe(n) || '']), {tam: 21});
+  // ---- folha do plantão: só a tabela do plantão ----
+  if (!completo) {
+    faixa('1. PLANTÃO DO BLOCO ABMPR');
+    tabela([{t: 'Serviço', w: .22}, {t: 'Militar (Posto/Grad, Nome Completo)', w: .53}, {t: 'Telefone', w: .25}],
+      R.plantao.map(n => [[{t: 'PLANTÃO', b: true}], partesNome(n), telDe(n) || '']), {tam: 21});
+  }
+  // ---- relatório completo: cada informação aparece uma vez só ----
   if (completo) {
     const cursos = ['CFO', 'CFP'].map(dadosCurso), fmt = s => `${hm(s.ini)}–${hm(s.fim)}`;
-    // escala extra do almoço (turno só do CFO): tabela à parte, como no modelo
-    const extras = cursos.flatMap(D => D.vazio ? [] : D.R.turnos.filter(T => T.t.so && T.slots.length).map(T => ({D, T})));
-    extras.forEach(({T}) => {
-      faixa(`1.1 ESCALA EXTRA ${T.t.nome.toUpperCase()} / ${T.postos.join(' / ').toUpperCase()}`);
+    let num = 0; const sec = t => faixa(`${++num}. ${t}`);
+    const subtitulo = t => { if (y + 40 + 210 > LIMITE()) novaPagina(); fonte(700, 21); x.fillStyle = AZUL; x.fillText(t, M + 2, y + 24); y += 38; };
+    const comTel = (D, n) => D.k === 'CFO' && telDe(n) ? [partesNome(n), runsDe(telDe(n))] : [partesNome(n)];
+    // almoço do CFO
+    cursos.forEach(D => { if (D.vazio) return; D.R.turnos.filter(T => T.t.so && T.slots.length).forEach(T => {
+      sec(`${T.t.nome.toUpperCase()} ${D.k} / ${T.postos.join(' / ').toUpperCase()}`);
       tabela([{t: 'Horário', w: .22}, {t: 'Militar (Posto/Grad, Nome Completo)', w: .53}, {t: 'Telefone', w: .25}],
-        T.slots.flatMap(s => s.linha.filter(Boolean).map(n => [fmt(s), partesNome(n), telDe(n) || ''])), {tam: 20});
-    });
-    const sub = k => `1.${k + (extras.length ? 1 : 0)}`;
-    const normais = D => D.R.turnos.filter(T => !T.t.so);
-    // 1.1 / 1.2 escala geral: uma linha por militar com o posto e todos os horários dele
-    cursos.forEach((D, i) => {
-      faixa(`${sub(i + 1)} ESCALAS GERAIS POSTOS ${D.k}`);
-      if (D.vazio) { tabela([{t: 'Postos', w: .24}, {t: 'Horário', w: .3}, {t: 'Militar Escalado', w: .46}], []); return; }
-      const reg = {};
-      normais(D).forEach(T => T.slots.forEach(s => s.linha.forEach((n, col) => { if (!n) return; const r = reg[n] = reg[n] || {postos: [], hor: [], ini: s.ini};
-        if (!r.postos.includes(T.postos[col])) r.postos.push(T.postos[col]); r.hor.push(fmt(s)); })));
-      const linhas = Object.entries(reg).sort((a, b) => a[1].ini - b[1].ini).map(([n, r]) => [r.postos.join(' / '), r.hor.join(' / '), partesNome(n)]);
-      D.plano.guarita.forEach(n => linhas.push(['Guarita', '05h30–06h30', partesNome(n)]));
-      tabela([{t: 'Postos', w: .24}, {t: 'Horário', w: .3}, {t: 'Militar Escalado', w: .46}], linhas, {tam: 19});
-    });
-    const gost = cursos.flatMap(D => D.gost.map(n => [D.k, partesNome(n)]));
-    if (gost.length) { faixa(`${sub(3)} MILITARES NO GOST`); tabela([{t: 'Curso', w: .2}, {t: 'Militar', w: .8}], gost, {tam: 19}); }
-    // 2 / 2.1 divisão dos postos: grade posto × horário (mesma posição em todos os turnos)
-    cursos.forEach((D, i) => {
+        T.slots.flatMap(s => s.linha.filter(Boolean).map(n => [fmt(s), partesNome(n), telDe(n) || ''])), {tam: 20}); }); });
+    // plantão de cada curso: grade posto × horário (mesma posição em todos os turnos), sem o almoço
+    cursos.forEach(D => {
       if (D.vazio) return;
-      const Ts = normais(D).filter(T => T.slots.length); if (!Ts.length) return;
-      [{Ts}].forEach(({Ts}) => { const K = Math.max(...Ts.map(T => T.slots.length)), postos = [], nomeG = '';
+      const Ts = D.R.turnos.filter(T => !T.t.so && T.slots.length); if (!Ts.length) return;
+      const K = Math.max(...Ts.map(T => T.slots.length)), postos = [];
       Ts.forEach(T => T.postos.forEach(p => { if (!postos.includes(p)) postos.push(p); }));
+      sec(`PLANTÃO ${D.k} — ${Ts.map(T => T.t.nome).join(' / ').toUpperCase()}`);
       for (let ini = 0; ini < K; ini += 3) {
         const pos = [...Array(Math.min(3, K - ini)).keys()].map(k => ini + k);
-        faixa(`${i ? '2.1' : '2.'} DIVISÃO DOS POSTOS E HORÁRIOS - ${D.k}${nomeG}${ini ? ' (cont.)' : ''}`);
         const cols = [{t: 'Posto / Local', w: .22}, ...pos.map(p => ({t: [runsDe(`${p + 1}º Horário`, true), runsDe(Ts.filter(T => T.slots[p]).map(T => fmt(T.slots[p])).join(' / '), true)], w: .78 / pos.length}))];
         const linhas = postos.map(posto => [[{t: posto, b: true}], ...pos.map(p => {
           const nomes = []; Ts.forEach(T => { const s = T.slots[p], j = T.postos.indexOf(posto); if (s && j >= 0 && s.linha[j] && !nomes.includes(s.linha[j])) nomes.push(s.linha[j]); });
-          return nomes.length ? nomes.map(n => partesNome(n)) : [runsDe('—')]; })]);
+          return nomes.length ? nomes.flatMap(n => comTel(D, n)) : [runsDe('—')]; })]);
         tabela(cols, linhas, {tam: 17});
       }
-      });
+      const extra = [];
+      if (D.plano.guarita.length) extra.push(['Guarita 05h30–06h30', D.plano.guarita.map(n => partesNome(n))]);
+      if (D.gost.length) extra.push(['GOST (outro quartel)', D.gost.map(n => partesNome(n))]);
+      if (extra.length) { y -= 22; tabela([{t: 'Também de serviço', w: .3}, {t: 'Militar(es)', w: .7}], extra, {tam: 18}); }
     });
-    // 3 / 3.1 faxinas
-    cursos.forEach((D, i) => {
-      faixa(`${i ? '3.1' : '3.'} ESCALAS DE MANUTENÇÃO E FAXINAS DO ${D.k}`);
-      tabela([{t: 'Tarefa / Setor', w: .36}, {t: 'Aluno Escalado', w: .64}], D.vazio ? [] : D.fax.map(f => [f.local, f.quem.length ? f.quem.map(n => partesNome(n)) : [runsDe('—')]]), {tam: 19});
-    });
-    // 4 alterações / 4.1 verificações
-    faixa('4. ALTERAÇÕES / OBSERVAÇÕES GERAIS');
+    // faxinas e missões
+    const comFax = cursos.filter(D => !D.vazio && D.fax.length);
+    if (comFax.length) { sec('FAXINAS E MISSÕES');
+      comFax.forEach(D => { subtitulo(D.k); tabela([{t: 'Tarefa / Setor', w: .36}, {t: 'Aluno Escalado', w: .64}], D.fax.map(f => [f.local, f.quem.length ? f.quem.map(n => partesNome(n)) : [runsDe('—')]]), {tam: 19}); }); }
+    // alterações e verificações
+    sec('ALTERAÇÕES / OBSERVAÇÕES GERAIS');
     const alt = (S.relx.alt || '').trim() || 'Sem alterações.';
     fonte(400, 21); const pls = alt.split('\n').flatMap(l => quebra(l || ' ', L - 8));
     pls.forEach(l => { if (y + 30 > LIMITE()) novaPagina(); fonte(400, 21); x.fillStyle = TX; x.fillText(l, M + 4, y + 22); y += 30; }); y += 30;
-    faixa('4.1 VERIFICAÇÕES DIÁRIAS');
+    sec('VERIFICAÇÕES DIÁRIAS');
     tabela([{t: 'Item de Verificação', w: .38}, {t: 'Status', w: .22}, {t: 'Descrição da Alteração', w: .4}],
       ITENS_VERIF.map((it, k) => { const v = S.relx.ver[k] || {}; return [it, v.st || 'Sem Alteração', descVerif(k, v)]; }), {tam: 18});
   }
