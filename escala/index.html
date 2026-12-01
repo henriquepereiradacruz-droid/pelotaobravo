@@ -344,7 +344,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 3 (almoço do CFO)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 4 (postos exatos no relatório)</div>
 </section>
 </main>
 
@@ -1324,10 +1324,12 @@ function desenharRelatorio(completo){
     cursos.forEach((D, i) => {
       faixa(`1.${i + 1} ESCALAS GERAIS POSTOS ${D.k}`);
       if (D.vazio) { tabela([{t: 'Postos', w: .24}, {t: 'Horário', w: .3}, {t: 'Militar Escalado', w: .46}], []); return; }
+      // uma linha por militar e por posto, só com os horários daquele posto (exatamente como na escala)
       const reg = {};
-      D.R.turnos.forEach(T => T.slots.forEach(s => s.linha.forEach((n, col) => { if (!n) return; const r = reg[n] = reg[n] || {postos: [], hor: [], ini: s.ini};
-        if (!r.postos.includes(T.postos[col])) r.postos.push(T.postos[col]); r.hor.push(fmt(s)); })));
-      const linhas = Object.entries(reg).sort((a, b) => a[1].ini - b[1].ini).map(([n, r]) => [r.postos.join(' / '), r.hor.join(' / '), partesNome(n)]);
+      D.R.turnos.forEach(T => T.slots.forEach(s => s.linha.forEach((n, col) => { if (!n) return; const r = reg[n] = reg[n] || {ini: s.ini, postos: {}};
+        (r.postos[T.postos[col]] = r.postos[T.postos[col]] || []).push(fmt(s)); })));
+      const linhas = Object.entries(reg).sort((a, b) => a[1].ini - b[1].ini)
+        .flatMap(([n, r]) => Object.entries(r.postos).map(([posto, hs]) => [posto, hs.join(' / '), partesNome(n)]));
       D.plano.guarita.forEach(n => linhas.push(['Guarita', '05h30–06h30', partesNome(n)]));
       tabela([{t: 'Postos', w: .24}, {t: 'Horário', w: .3}, {t: 'Militar Escalado', w: .46}], linhas, {tam: 19});
     });
@@ -1336,17 +1338,20 @@ function desenharRelatorio(completo){
     // 2 / 2.1 divisão dos postos: grade posto × horário (mesma posição em todos os turnos)
     cursos.forEach((D, i) => {
       if (D.vazio) return;
-      const Ts = D.R.turnos.filter(T => T.slots.length), K = Math.max(...Ts.map(T => T.slots.length)), postos = [];
-      Ts.forEach(T => T.postos.forEach(p => { if (!postos.includes(p)) postos.push(p); }));
+      // grades separadas por grupo de turnos com os mesmos postos (ex.: Almoço no Alpendre; Noite e Madrugada no Corredor)
+      const grupos = [];
+      D.R.turnos.filter(T => T.slots.length).forEach(T => { const ch = T.postos.join('|'), g = grupos.find(g => g.ch === ch); if (g) g.Ts.push(T); else grupos.push({ch, Ts: [T]}); });
+      grupos.forEach(({Ts}) => { const K = Math.max(...Ts.map(T => T.slots.length)), postos = Ts[0].postos.slice(), nomeG = grupos.length > 1 ? ' · ' + Ts.map(T => T.t.nome).join(' e ') : '';
       for (let ini = 0; ini < K; ini += 3) {
         const pos = [...Array(Math.min(3, K - ini)).keys()].map(k => ini + k);
-        faixa(`${i ? '2.1' : '2.'} DIVISÃO DOS POSTOS E HORÁRIOS - ${D.k}${ini ? ' (cont.)' : ''}`);
+        faixa(`${i ? '2.1' : '2.'} DIVISÃO DOS POSTOS E HORÁRIOS - ${D.k}${nomeG}${ini ? ' (cont.)' : ''}`);
         const cols = [{t: 'Posto / Local', w: .22}, ...pos.map(p => ({t: [runsDe(`${p + 1}º Horário`, true), runsDe(Ts.filter(T => T.slots[p]).map(T => fmt(T.slots[p])).join(' / '), true)], w: .78 / pos.length}))];
         const linhas = postos.map(posto => [[{t: posto, b: true}], ...pos.map(p => {
           const nomes = []; Ts.forEach(T => { const s = T.slots[p], j = T.postos.indexOf(posto); if (s && j >= 0 && s.linha[j] && !nomes.includes(s.linha[j])) nomes.push(s.linha[j]); });
           return nomes.length ? nomes.map(n => partesNome(n)) : [runsDe('—')]; })]);
         tabela(cols, linhas, {tam: 17});
       }
+      });
     });
     // 3 / 3.1 faxinas
     cursos.forEach((D, i) => {
