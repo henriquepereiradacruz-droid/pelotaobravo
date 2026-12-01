@@ -928,7 +928,7 @@ try { TEL = JSON.parse(localStorage.getItem('escala-tel') || '{}'); } catch(e) {
 const salvarTel = () => { try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} };
 const doEfetivo = nome => EFETIVO.find(e => nomeEscala(e) === nome && e.c === 'CFO') || EFETIVO.find(e => nomeEscala(e) === nome);
 const nomeCompleto = nome => { const e = doEfetivo(nome); return e ? `${e.gf || e.g} ${e.n}` : nome; };
-const telDe = nome => TEL[nome] || (doEfetivo(nome) || {}).tel || '';
+const telDe = nome => (nome in TEL) ? TEL[nome] : ((doEfetivo(nome) || {}).tel || '');
 const MESES_EXT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 function dataRelatorio(){
   const v = $('data').value; if (!v) return '';
@@ -957,7 +957,7 @@ function renderRel(){
   $('relInfo').innerHTML = `Data: ${esc(R.data)}` + (falta.length ? `<div class="av-warn" style="margin-top:8px;padding:8px 10px;border-radius:10px">Para o relatório, ${falta.join(' e ')}.</div>` : '');
   if (document.activeElement && document.activeElement.classList.contains('tel')) return;
   $('relLista').innerHTML = R.plantao.map(n => `<div class="plant"><b>PLANTÃO</b><span>${esc(nomeCompleto(n))}</span>
-    <input class="tel" type="tel" inputmode="tel" placeholder="Telefone" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"></div>`).join('');
+    <input class="tel" type="tel" inputmode="tel" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"></div>`).join('');
 }
 const BRASAO_PR = new Image(); BRASAO_PR.src = 'brasao-pr.png';
 const BRASAO_CB = new Image(); BRASAO_CB.src = 'brasao-cbmpr.png';
@@ -1064,8 +1064,8 @@ async function relPdf(){
 }
 document.addEventListener('input', e => { const t = e.target;
   if (t.id === 'relOf') S.rel.ofDia = t.value; else if (t.id === 'relAdj') S.rel.adj = t.value;
-  else if (t.dataset && t.dataset.tel) { const n = decodeURIComponent(t.dataset.tel), e2 = doEfetivo(n), v = t.value.trim();
-    if (e2) { e2.tel = v; salvarEfetivo(); } else { if (v) TEL[n] = v; else delete TEL[n]; salvarTel(); } } });
+  // o que for digitado fica guardado à parte: carregar um efetivo novo não apaga
+  else if (t.dataset && t.dataset.tel) { const n = decodeURIComponent(t.dataset.tel), v = t.value.trim(); TEL[n] = v; salvarTel(); } });
 $('relImg').onclick = relImagem; $('relPdf').onclick = relPdf;
 
 // ---------- Mola e folha inferior (skill apple-design: §3–§6, §9, §12) ----------
