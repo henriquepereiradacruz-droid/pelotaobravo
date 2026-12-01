@@ -344,7 +344,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 4 (postos exatos no relatório)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 5 (almoço à parte no relatório)</div>
 </section>
 </main>
 
@@ -1320,28 +1320,34 @@ function desenharRelatorio(completo){
     R.plantao.map(n => [[{t: 'PLANTÃO', b: true}], partesNome(n), telDe(n) || '']), {tam: 21});
   if (completo) {
     const cursos = ['CFO', 'CFP'].map(dadosCurso), fmt = s => `${hm(s.ini)}–${hm(s.fim)}`;
+    // escala extra do almoço (turno só do CFO): tabela à parte, como no modelo
+    const extras = cursos.flatMap(D => D.vazio ? [] : D.R.turnos.filter(T => T.t.so && T.slots.length).map(T => ({D, T})));
+    extras.forEach(({T}) => {
+      faixa(`1.1 ESCALA EXTRA ${T.t.nome.toUpperCase()} / ${T.postos.join(' / ').toUpperCase()}`);
+      tabela([{t: 'Horário', w: .22}, {t: 'Militar (Posto/Grad, Nome Completo)', w: .53}, {t: 'Telefone', w: .25}],
+        T.slots.flatMap(s => s.linha.filter(Boolean).map(n => [fmt(s), partesNome(n), telDe(n) || ''])), {tam: 20});
+    });
+    const sub = k => `1.${k + (extras.length ? 1 : 0)}`;
+    const normais = D => D.R.turnos.filter(T => !T.t.so);
     // 1.1 / 1.2 escala geral: uma linha por militar com o posto e todos os horários dele
     cursos.forEach((D, i) => {
-      faixa(`1.${i + 1} ESCALAS GERAIS POSTOS ${D.k}`);
+      faixa(`${sub(i + 1)} ESCALAS GERAIS POSTOS ${D.k}`);
       if (D.vazio) { tabela([{t: 'Postos', w: .24}, {t: 'Horário', w: .3}, {t: 'Militar Escalado', w: .46}], []); return; }
-      // uma linha por militar e por posto, só com os horários daquele posto (exatamente como na escala)
       const reg = {};
-      D.R.turnos.forEach(T => T.slots.forEach(s => s.linha.forEach((n, col) => { if (!n) return; const r = reg[n] = reg[n] || {ini: s.ini, postos: {}};
-        (r.postos[T.postos[col]] = r.postos[T.postos[col]] || []).push(fmt(s)); })));
-      const linhas = Object.entries(reg).sort((a, b) => a[1].ini - b[1].ini)
-        .flatMap(([n, r]) => Object.entries(r.postos).map(([posto, hs]) => [posto, hs.join(' / '), partesNome(n)]));
+      normais(D).forEach(T => T.slots.forEach(s => s.linha.forEach((n, col) => { if (!n) return; const r = reg[n] = reg[n] || {postos: [], hor: [], ini: s.ini};
+        if (!r.postos.includes(T.postos[col])) r.postos.push(T.postos[col]); r.hor.push(fmt(s)); })));
+      const linhas = Object.entries(reg).sort((a, b) => a[1].ini - b[1].ini).map(([n, r]) => [r.postos.join(' / '), r.hor.join(' / '), partesNome(n)]);
       D.plano.guarita.forEach(n => linhas.push(['Guarita', '05h30–06h30', partesNome(n)]));
       tabela([{t: 'Postos', w: .24}, {t: 'Horário', w: .3}, {t: 'Militar Escalado', w: .46}], linhas, {tam: 19});
     });
     const gost = cursos.flatMap(D => D.gost.map(n => [D.k, partesNome(n)]));
-    if (gost.length) { faixa('1.3 MILITARES NO GOST'); tabela([{t: 'Curso', w: .2}, {t: 'Militar', w: .8}], gost, {tam: 19}); }
+    if (gost.length) { faixa(`${sub(3)} MILITARES NO GOST`); tabela([{t: 'Curso', w: .2}, {t: 'Militar', w: .8}], gost, {tam: 19}); }
     // 2 / 2.1 divisão dos postos: grade posto × horário (mesma posição em todos os turnos)
     cursos.forEach((D, i) => {
       if (D.vazio) return;
-      // grades separadas por grupo de turnos com os mesmos postos (ex.: Almoço no Alpendre; Noite e Madrugada no Corredor)
-      const grupos = [];
-      D.R.turnos.filter(T => T.slots.length).forEach(T => { const ch = T.postos.join('|'), g = grupos.find(g => g.ch === ch); if (g) g.Ts.push(T); else grupos.push({ch, Ts: [T]}); });
-      grupos.forEach(({Ts}) => { const K = Math.max(...Ts.map(T => T.slots.length)), postos = Ts[0].postos.slice(), nomeG = grupos.length > 1 ? ' · ' + Ts.map(T => T.t.nome).join(' e ') : '';
+      const Ts = normais(D).filter(T => T.slots.length); if (!Ts.length) return;
+      [{Ts}].forEach(({Ts}) => { const K = Math.max(...Ts.map(T => T.slots.length)), postos = [], nomeG = '';
+      Ts.forEach(T => T.postos.forEach(p => { if (!postos.includes(p)) postos.push(p); }));
       for (let ini = 0; ini < K; ini += 3) {
         const pos = [...Array(Math.min(3, K - ini)).keys()].map(k => ini + k);
         faixa(`${i ? '2.1' : '2.'} DIVISÃO DOS POSTOS E HORÁRIOS - ${D.k}${nomeG}${ini ? ' (cont.)' : ''}`);
