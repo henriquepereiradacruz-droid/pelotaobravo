@@ -50,7 +50,7 @@ h1{font-size:34px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin:0
 .entra{animation:subir .55s var(--mola) both}
 @keyframes subir{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 label{display:block;font-size:13px;letter-spacing:.01em;color:var(--mut);margin:10px 0 6px}
-input[type=date],input[type=number],input[type=time],select,textarea,.fx input,.hr input,#grad{width:100%;background:var(--fill);color:var(--txt);border:0;
+input[type=date],input[type=number],input[type=time],select,textarea,.fx input,.hr input,#grad,#relOf,#relAdj,.tel{width:100%;background:var(--fill);color:var(--txt);border:0;
   border-radius:10px;padding:11px 12px;font:inherit;font-size:17px;color-scheme:light dark;-webkit-appearance:none;appearance:none}
 select{background-image:linear-gradient(45deg,transparent 50%,var(--mut) 50%),linear-gradient(135deg,var(--mut) 50%,transparent 50%);
   background-position:calc(100% - 17px) 50%,calc(100% - 12px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px;background-color:var(--fill)}
@@ -117,11 +117,16 @@ details[open] summary::after{transform:rotate(90deg)}
 .imgs>div{animation:materializar .6s var(--mola) both}
 @keyframes materializar{from{opacity:0;filter:blur(12px);transform:scale(.96)}to{opacity:1;filter:none;transform:none}}
 .imgs img{max-width:100%;border-radius:12px;margin-top:6px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
-.ef{border-radius:10px;padding:12px;margin-bottom:12px;font-size:15px;background:var(--card2)}
+.ef{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:-2px 0 10px;font-size:13px;color:var(--mut)}
+.link.mini{font-size:13px!important;padding:2px 0!important;font-weight:400}
 /* barra inferior com desfoque, como nos apps da Apple */
 .sticky{position:sticky;bottom:0;z-index:4;margin:8px -16px -14px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-radius:0 0 12px 12px;
   background:var(--bar);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),0 -10px 20px -14px rgba(0,0,0,.25)}
 .quieto tr,.quieto .pessoa{animation:none!important}
+.plant{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:10px 0;border-top:.5px solid var(--line)}
+.plant b{font-size:12px;color:var(--acc);letter-spacing:.04em}
+.plant span{font-weight:600;font-size:15px}
+.plant .tel{grid-column:1/-1;padding:8px 10px;font-size:16px}
 #escuro{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.4);opacity:0;pointer-events:none}
 #escuro.on{pointer-events:auto}
 #folha{position:fixed;left:0;right:0;bottom:0;z-index:21;max-width:560px;margin:0 auto;padding:8px 20px calc(20px + env(safe-area-inset-bottom));
@@ -161,8 +166,8 @@ details[open] summary::after{transform:rotate(90deg)}
 <div class="card">
   <h2>Militares escalados (<span id="qtd">0</span>)</h2>
   <div class="ef">
-    <div><b>Efetivo:</b> <span id="efN"></span></div>
-    <div class="row" style="margin-top:6px"><button id="btnEf">Carregar efetivo</button><button id="apagaEf" style="flex:0 1 auto">Apagar</button></div>
+    <span>Efetivo: <span id="efN"></span></span>
+    <span><button id="btnEf" class="link mini">Atualizar</button> · <button id="apagaEf" class="link mini">Apagar</button></span>
     <input type="file" id="arqEf" hidden>
   </div>
   <div class="row" style="margin-bottom:8px">
@@ -197,6 +202,17 @@ details[open] summary::after{transform:rotate(90deg)}
   <div id="faxLista"></div>
   <button id="faxAdd" style="margin-top:6px">＋ Adicionar local</button>
   </details>
+</div>
+
+<div class="card" id="relCard" hidden>
+  <h2>Relatório de serviço (impressão)</h2>
+  <div class="row">
+    <div><label for="relOf">Oficial de Dia ABMPR</label><input id="relOf" placeholder="Ex.: 2º Ten. QOBM Fulano"></div>
+    <div><label for="relAdj">Adjunto à ABMPR</label><input id="relAdj" placeholder="Ex.: 3º Sgt. QPBM Fulano"></div>
+  </div>
+  <div id="relInfo" class="mut" style="margin-top:10px"></div>
+  <div id="relLista"></div>
+  <div class="row" style="margin-top:12px"><button id="relImg">Baixar imagem</button><button id="relPdf" class="pri">Baixar PDF</button></div>
 </div>
 
 <div class="card" id="resCard" hidden>
@@ -250,11 +266,11 @@ const DIAS = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-fe
 
 // ---------- Estado ----------
 function novoCurso(c){
-  return {nomes:'', ae:new Set(), fixG:new Set(), cmt:new Set(), fem:new Set(), sob:new Set(), usaSob:false, cfpServ:true,
+  return {nomes:'', ae:new Set(), fixG:new Set(), cmt:new Set(), resp:new Set(), fem:new Set(), sob:new Set(), usaSob:false, cfpServ:true,
           pt:{semana:TURNOS.semana.map(() => POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p))), fds:TURNOS.fds.map(() => POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p)))},
           gGuar:c==='CFP'?2:0, gCafe:c==='CFP'?2:0, plano:null, fax:FAXINA[c].map(l => ({l, q:qtdPadrao(l)})), grad:c==='CFO'?'Cad':'Sd'};
 }
-const S = {curso:'CFP', C:{CFP:novoCurso('CFP'), CFO:novoCurso('CFO')}, sel:null, hor:{}};
+const S = {curso:'CFP', C:{CFP:novoCurso('CFP'), CFO:novoCurso('CFO')}, sel:null, hor:{}, rel:{ofDia:'', adj:''}};
 // horários de início/término de cada turno (valem para CFP e CFO)
 function turnos(){
   const tp = tipo(); return TURNOS[tp].map((t, ti) => { const h = (S.hor[tp] || {})[ti]; return h ? {...t, a:h.a, b:h.b} : t; });
@@ -446,22 +462,23 @@ function cfgTurnos(nomes){
   }).join('');
 }
 function atualizar(regerar){
-  const c = cur(), todos = lerNomes(c.nomes), nomes = todos.filter(n => !c.cmt.has(n) && (c.usaSob || !c.sob.has(n)));
+  const c = cur(), todos = lerNomes(c.nomes), nomes = todos.filter(n => !c.cmt.has(n) && !c.resp.has(n) && (c.usaSob || !c.sob.has(n)));
   $('tab-CFO').parentNode.classList.toggle('cfo', S.curso === 'CFO');
   $('qtd').textContent = todos.length + (todos.length !== nomes.length ? ` · ${nomes.length} na escala` : '');
   const nSob = todos.filter(n => c.sob.has(n)).length;
   $('sobBox').innerHTML = `<label class="chk"><input type="checkbox" id="usaSob" ${c.usaSob?'checked':''}><span>Incluir sobreavisos na escala${nSob ? ` (${nSob})` : ''}</span></label>`;
   $('pessoas').innerHTML = todos.map(n => `<div class="pessoa"${c.sob.has(n) && !c.usaSob ? ' style="opacity:.5"' : ''}><span>${esc(n)}</span>
     <button class="tag${c.sob.has(n)?' on':''}" data-sob="${encodeURIComponent(n)}" title="Sobreaviso">Sobr.</button>
-    ${S.curso === 'CFO' ? `<button class="tag${c.cmt.has(n)?' on':''}" data-cmt="${encodeURIComponent(n)}" title="Comandante: não tira hora nem faxina">Cmt</button>` : ''}
+    ${S.curso === 'CFO' ? `<button class="tag${c.cmt.has(n)?' on':''}" data-cmt="${encodeURIComponent(n)}" title="Comandante: não tira hora nem faxina">Cmt</button><button class="tag${c.resp.has(n)?' on':''}" data-resp="${encodeURIComponent(n)}" title="Respondente ao Oficial de Dia: fora dos postos">Resp.</button>` : ''}
     <button class="tag${c.fem.has(n)?' on':''}" data-fem="${encodeURIComponent(n)}" title="Feminino">Fem.</button>
-    ${c.cmt.has(n) ? '<span class="mut">não tira hora</span>' : `<button class="tag${c.ae.has(n)?' on':''}" data-ae="${encodeURIComponent(n)}">Aula ext.</button>
+    ${c.cmt.has(n) || c.resp.has(n) ? '<span class="mut">não tira hora</span>' : `<button class="tag${c.ae.has(n)?' on':''}" data-ae="${encodeURIComponent(n)}">Aula ext.</button>
     <button class="tag${c.fixG.has(n)?' on':''}" data-g="${encodeURIComponent(n)}">Guarita</button>`}</div>`).join('');
   $('cfpServ').innerHTML = S.curso === 'CFO' ? `<label class="chk"><input type="checkbox" id="cfpS" ${c.cfpServ?'checked':''}><span>CFP também de serviço hoje (Alpendre fica com o CFP)</span></label>` : '';
   $('gGuar').value = c.gGuar; $('gCafe').value = c.gCafe;
   if (document.activeElement !== $('grad')) $('grad').value = c.grad;
   renderFax();
   cfgTurnos(nomes);
+  renderRel();
   if (!nomes.length) { c.plano = null; render(); return; }
   if (regerar || !c.plano) c.plano = montar(nomes);
   c.plano.cmt = todos.filter(n => c.cmt.has(n));
@@ -477,7 +494,7 @@ function renderFax(){
 function novoServico(){ Folha.abrir(); }
 function zerarServico(){
   for (const k of ['CFP','CFO']) { const n = novoCurso(k); n.fax = S.C[k].fax; S.C[k] = n; }
-  S.hor = {}; S.sel = null; salvarPref();
+  S.hor = {}; S.sel = null; S.rel = {ofDia: '', adj: ''}; salvarPref();
   const hoje = new Date(); $('data').value = new Date(hoje - hoje.getTimezoneOffset()*6e4).toISOString().slice(0,10); tipoPelaData();
   S.curso = 'CFP'; $('tab-CFP').classList.add('on'); $('tab-CFO').classList.remove('on');
   $('nomes').value = ''; $('imgBox').innerHTML = ''; $('minDur').value = 15;
@@ -505,6 +522,7 @@ document.addEventListener('click', e => {
   if (t.dataset.ae) { alterna(c.ae, d(t.dataset.ae)); atualizar(true); }
   else if (t.dataset.fem) { alterna(c.fem, d(t.dataset.fem)); atualizar(true); }
   else if (t.dataset.sob) { alterna(c.sob, d(t.dataset.sob)); atualizar(true); }
+  else if (t.dataset.resp) { alterna(c.resp, d(t.dataset.resp)); atualizar(true); }
   else if (t.dataset.cmt) { alterna(c.cmt, d(t.dataset.cmt)); atualizar(true); }
   else if (t.dataset.g) { alterna(c.fixG, d(t.dataset.g)); atualizar(true); }
   else if (t.dataset.tp) {
@@ -671,8 +689,11 @@ async function importarPdf(arq){
   try {
     const lib = await carregarPdfJs(), doc = await lib.getDocument({data: await arq.arrayBuffer()}).promise;
     // o boletim pode trazer vários dias: separa os militares pela "Data:" mais recente acima deles
-    const dias = {}, dia = d => dias[d] = dias[d] || {CFP: [], CFO: [], cmt: [], sob: [], plant: new Set(), fem: []};
-    let atual = '';
+    const dias = {}, dia = d => dias[d] = dias[d] || {CFP: [], CFO: [], cmt: [], resp: [], sob: [], plant: new Set(), fem: []};
+    let atual = '', secao = '', diaOf = '', diaAdj = ''; const oficiais = [], adjuntos = {};
+    const dataExtenso = t => { const m = t.match(/(\d{1,2})\s+de\s+([a-zç]{3})[a-zç]*\s+de(?:\s+(\d{4}))?/i); if (!m || !MESES[m[2].toLowerCase()]) return '';
+      const ano = m[3] || (atual || $('data').value || String(new Date().getFullYear())).slice(0, 4);
+      return `${ano}-${String(MESES[m[2].toLowerCase()]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`; };
     for (let pg = 1; pg <= doc.numPages; pg++) {
       const page = await doc.getPage(pg); await page.getOperatorList(); // carrega as fontes
       const tc = await page.getTextContent();
@@ -683,6 +704,13 @@ async function importarPdf(arq){
         .sort((a,b) => b.y - a.y).forEach(it => { const g = grupos.find(g => Math.abs(g.y - it.y) <= 6); if (g) g.i.push(it); else grupos.push({y: it.y, i: [it]}); });
       grupos.forEach(g => {
         const its = g.i.sort((a,b) => a.x - b.x), junta = a => a.map(i => i.s).join(' ').replace(/\s+/g, ' ').trim(), tudo = junta(its);
+        if (/ADJUNTO/i.test(tudo) && /OFICIAL DE DIA/i.test(tudo)) { secao = 'adj'; return; }
+        if (/ESCALA DO OFICIAL DE DIA/i.test(tudo)) { secao = 'of'; return; }
+        if (/PREVIS[ÃA]O DE ESCALA|ESCALA DE SERVI|RETIFICA/i.test(tudo)) secao = '';
+        if (secao === 'of') { const dx = dataExtenso(tudo); if (dx && !diaOf) diaOf = dx;
+          const m = tudo.match(/((?:\d\s*[ºo°]\s*)?(?:Ten|Cap|Maj|Cel)\.?(?:-Cel\.?)?\s+QOBM\s+[A-ZÀ-Ú][\wÀ-ú]+)/); if (m) { oficiais.push({de: diaOf, nome: m[1].replace(/\s+/g, ' ')}); diaOf = ''; } return; }
+        if (secao === 'adj') { const dx = dataExtenso(tudo); if (dx) diaAdj = dx;
+          const m = tudo.match(/((?:\d\s*[ºo°]\s*)?(?:Sgt|Cb|Sd|Subten|St)\.?\s+QPBM\s+[A-ZÀ-Ú][\wÀ-ú]+)/); if (m && diaAdj && !adjuntos[diaAdj]) adjuntos[diaAdj] = m[1].replace(/\s+/g, ' '); return; }
         const dt = lerData(tudo); if (dt) { atual = dt; return; }
         // coluna GRAD: o negrito à direita dela é o nome de guerra; à esquerda fica a função
         const iG = its.findIndex(i => /aluno\s+soldado|aluno\s+oficial|\bcad\b\.?/i.test(i.s));
@@ -696,6 +724,7 @@ async function importarPdf(arq){
         if (!D[curso].includes(nome)) D[curso].push(nome);
         if (/sobreaviso/i.test(funcao)) D.sob.push(nome); else D.plant.add(nome);
         if (/cmt|comandante/i.test(funcao)) D.cmt.push(nome);
+        if (/respondente/i.test(funcao)) D.resp.push(nome);
       });
     }
     const datas = Object.keys(dias).filter(d => dias[d].CFP.length || dias[d].CFO.length);
@@ -708,7 +737,9 @@ async function importarPdf(arq){
       d = datas[Math.max(0, Math.min(datas.length - 1, (parseInt(r, 10) || 1) - 1))];
     }
     const D = dias[d];
-    preencher({data: d, CFP: D.CFP, CFO: D.CFO, cmt: D.cmt, fem: D.fem, sob: D.sob.filter(n => !D.plant.has(n))});
+    const of = oficiais.filter(o => !o.de || o.de <= d).pop() || oficiais[0];
+    preencher({data: d, CFP: D.CFP, CFO: D.CFO, cmt: D.cmt, resp: D.resp, fem: D.fem, sob: D.sob.filter(n => !D.plant.has(n) && !D.resp.includes(n)),
+      rel: {ofDia: of ? of.nome : '', adj: adjuntos[d] || ''}});
     alert(`Importados: ${D.CFP.length} do CFP e ${D.CFO.length} do CFO. Sobreavisos marcados (Sobr.) ficam fora até você ativar. Confira as listas nas abas CFP e CFO.`);
   } catch(e) { alert('Não consegui ler o PDF: ' + e.message); }
   finally { btn.textContent = txt0; btn.disabled = false; $('arqPdf').value = ''; }
@@ -725,9 +756,11 @@ function lerData(t){
 // Preenche o app (usado pelo PDF e pelo link pronto gerado pelo Claude)
 function preencher(o){
   if (o.data) { $('data').value = o.data; tipoPelaData(); }
+  S.rel = o.rel || {ofDia: '', adj: ''};
   for (const k of ['CFP','CFO']) if (o[k] && o[k].length) {
     const c = S.C[k]; c.nomes = o[k].join('\n'); c.plano = null;
     c.cmt = new Set((o.cmt || []).filter(n => o[k].includes(n)));
+    c.resp = new Set((o.resp || []).filter(n => o[k].includes(n)));
     c.sob = new Set((o.sob || []).filter(n => o[k].includes(n))); c.usaSob = false;
     (o.fem || []).filter(n => o[k].includes(n)).forEach(n => c.fem.add(n));
   }
@@ -740,7 +773,7 @@ function lerLink(){
   if (!location.hash || location.hash.length < 3) return false;
   const p = new URLSearchParams(location.hash.slice(1)), L = k => (p.get(k) || '').split(';').map(s => s.trim()).filter(Boolean);
   if (!p.get('cfp') && !p.get('cfo')) return false;
-  preencher({data: p.get('d') || '', CFP: L('cfp'), CFO: L('cfo'), cmt: L('cmt'), fem: L('fem'), sob: L('sob')});
+  preencher({data: p.get('d') || '', CFP: L('cfp'), CFO: L('cfo'), cmt: L('cmt'), resp: L('resp'), fem: L('fem'), sob: L('sob'), rel: {ofDia: p.get('of') || '', adj: p.get('adj') || ''}});
   history.replaceState(null, '', location.pathname);
   return true;
 }
@@ -750,7 +783,7 @@ function lerLink(){
 let EFETIVO = [];
 function lerEfetivo(){ try { EFETIVO = JSON.parse(localStorage.getItem('escala-efetivo') || '[]'); } catch(e) { EFETIVO = []; } }
 function salvarEfetivo(){ try { localStorage.setItem('escala-efetivo', JSON.stringify(EFETIVO)); } catch(e) { alert('Não consegui salvar o efetivo neste navegador.'); } }
-function mostrarEfetivo(){ $('efN').textContent = EFETIVO.length ? `${EFETIVO.length} militares salvos neste celular` : 'Nenhum efetivo carregado'; }
+function mostrarEfetivo(){ $('efN').textContent = EFETIVO.length ? `${EFETIVO.length} militares` : 'não carregado'; $('btnEf').textContent = EFETIVO.length ? 'Atualizar' : 'Carregar'; }
 async function carregarEfetivo(arq){
   try {
     const dados = JSON.parse(await arq.text());
@@ -841,7 +874,7 @@ async function lerFoto(arq){
   finally { if (worker) worker.terminate(); btn.textContent = txt0; btn.disabled = false; $('arqFoto').value = ''; }
 }
 function interpretarLinhas(linhas){
-  const out = {CFP: [], CFO: []}, cmt = [], sob = [], fem = [], plant = new Set(), naoAchou = []; let data = '';
+  const out = {CFP: [], CFO: []}, cmt = [], resp = [], sob = [], fem = [], plant = new Set(), naoAchou = []; let data = '';
   linhas.forEach(l => {
     if (!data) data = lerData(l);
     const grad = achaGrad(l), e = acharMilitar(l);
@@ -856,9 +889,10 @@ function interpretarLinhas(linhas){
     if (!out[curso].includes(nome)) out[curso].push(nome);
     if (/sobreaviso/i.test(l)) sob.push(nome); else plant.add(nome);
     if (/cmt|comandante/i.test(l)) cmt.push(nome);
+    if (/respondente/i.test(l)) resp.push(nome);
   });
   if (!out.CFP.length && !out.CFO.length) { alert('Não encontrei militares na foto. Tente uma foto mais nítida, reta e com boa luz.'); return; }
-  preencher({data, CFP: out.CFP, CFO: out.CFO, cmt, fem, sob: sob.filter(n => !plant.has(n))});
+  preencher({data, CFP: out.CFP, CFO: out.CFO, cmt, resp, fem, sob: sob.filter(n => !plant.has(n) && !resp.includes(n))});
   alert(`Encontrei ${out.CFP.length} do CFP e ${out.CFO.length} do CFO.` +
     (naoAchou.length ? `\n\nNão estão no efetivo (confira e corrija o nome): \n${naoAchou.join('\n')}` : '') +
     `\n\nConfira com a foto se ninguém ficou de fora e marque os sobreavisos (Sobr.).`);
@@ -887,6 +921,152 @@ new MutationObserver(() => { const ts = [...document.querySelectorAll('#resultad
 new MutationObserver(() => { const ps = [...$('pessoas').children], sig = ps.map(p => p.firstElementChild && p.firstElementChild.textContent).join('|');
   $('pessoas').classList.toggle('quieto', sig === sigPes); sigPes = sig;
   ps.forEach((p, i) => p.style.setProperty('--i', Math.min(i, 30))); }).observe($('pessoas'), {childList: true});
+
+// ---------- Relatório de serviço do CFO (impressão no modelo da ABMPR) ----------
+let TEL = {}; // telefones digitados no app (ficam só neste celular)
+try { TEL = JSON.parse(localStorage.getItem('escala-tel') || '{}'); } catch(e) {}
+const salvarTel = () => { try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} };
+const doEfetivo = nome => EFETIVO.find(e => nomeEscala(e) === nome && e.c === 'CFO') || EFETIVO.find(e => nomeEscala(e) === nome);
+const nomeCompleto = nome => { const e = doEfetivo(nome); return e ? `${e.gf || e.g} ${e.n}` : nome; };
+const telDe = nome => TEL[nome] || (doEfetivo(nome) || {}).tel || '';
+const MESES_EXT = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+function dataRelatorio(){
+  const v = $('data').value; if (!v) return '';
+  const a = new Date(v + 'T12:00'), b = new Date(a); b.setDate(a.getDate() + 1);
+  const dd = x => String(x.getDate()).padStart(2, '0');
+  if (a.getMonth() === b.getMonth()) return `de ${dd(a)} para ${dd(b)} de ${MESES_EXT[a.getMonth()]} de ${a.getFullYear()}`;
+  if (a.getFullYear() === b.getFullYear()) return `de ${dd(a)} de ${MESES_EXT[a.getMonth()]} para ${dd(b)} de ${MESES_EXT[b.getMonth()]} de ${a.getFullYear()}`;
+  return `de ${dd(a)} de ${MESES_EXT[a.getMonth()]} de ${a.getFullYear()} para ${dd(b)} de ${MESES_EXT[b.getMonth()]} de ${b.getFullYear()}`;
+}
+function dadosRelatorio(){
+  const c = S.C.CFO, todos = lerNomes(c.nomes);
+  return {
+    data: dataRelatorio(), ofDia: S.rel.ofDia || '', adj: S.rel.adj || '',
+    resp: todos.filter(n => c.resp.has(n)), cmt: todos.filter(n => c.cmt.has(n)),
+    plantao: todos.filter(n => !c.cmt.has(n) && !c.resp.has(n) && (c.usaSob || !c.sob.has(n)))
+  };
+}
+function renderRel(){
+  const card = $('relCard'); card.hidden = S.curso !== 'CFO' || !S.C.CFO.nomes.trim(); if (card.hidden) return;
+  const R = dadosRelatorio();
+  if (document.activeElement !== $('relOf')) $('relOf').value = R.ofDia;
+  if (document.activeElement !== $('relAdj')) $('relAdj').value = R.adj;
+  const falta = [];
+  if (!R.resp.length) falta.push('marque o <b>Resp.</b> (Respondente ao Oficial de Dia)');
+  if (!R.cmt.length) falta.push('marque o <b>Cmt</b> (Comandante de Guarnição)');
+  $('relInfo').innerHTML = `Data: ${esc(R.data)}` + (falta.length ? `<div class="av-warn" style="margin-top:8px;padding:8px 10px;border-radius:10px">Para o relatório, ${falta.join(' e ')}.</div>` : '');
+  if (document.activeElement && document.activeElement.classList.contains('tel')) return;
+  $('relLista').innerHTML = R.plantao.map(n => `<div class="plant"><b>PLANTÃO</b><span>${esc(nomeCompleto(n))}</span>
+    <input class="tel" type="tel" inputmode="tel" placeholder="Telefone" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"></div>`).join('');
+}
+const BRASAO_PR = new Image(); BRASAO_PR.src = 'brasao-pr.png';
+const BRASAO_CB = new Image(); BRASAO_CB.src = 'brasao-cbmpr.png';
+// folha A4 (150 dpi) no mesmo modelo impresso da ABMPR, com "PLANTÃO" no lugar do horário
+function desenharRelatorio(){
+  const R = dadosRelatorio(), W = 1240, H = 1754, M = 66, cv = document.createElement('canvas'), x = cv.getContext('2d');
+  cv.width = W; cv.height = H;
+  const AZUL = '#1e3a5f', VERM = '#b0191e', TX = '#2b2b2b', LIN = '#cfd6df', F = 'Roboto,"Helvetica Neue",Arial,sans-serif';
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  const fonte = (peso, t) => x.font = `${peso} ${t}px ${F}`;
+  const centro = (t, y, cor, peso, tam) => { x.fillStyle = cor; fonte(peso, tam); x.textAlign = 'center'; x.fillText(t, W/2, y); x.textAlign = 'left'; };
+  // quebra texto em linhas que cabem na largura
+  const quebra = (t, larg) => { const ps = String(t).split(' '), ls = []; let l = '';
+    for (const p of ps) { const n = l ? l + ' ' + p : p; if (x.measureText(n).width > larg && l) { ls.push(l); l = p; } else l = n; } if (l) ls.push(l); return ls; };
+  // cabeçalho
+  try { x.drawImage(BRASAO_PR, M, 58, 108, 126); x.drawImage(BRASAO_CB, W - M - 128, 58, 128, 126); } catch(e) {}
+  centro('ESTADO DO PARANÁ', 92, AZUL, 700, 25);
+  centro('CORPO DE BOMBEIROS MILITAR DO PARANÁ', 128, AZUL, 700, 25);
+  centro('ACADEMIA DE BOMBEIRO MILITAR DO PARANÁ', 164, AZUL, 700, 25);
+  centro('RELATÓRIO DE SERVIÇO E ESCALA DIÁRIA', 212, VERM, 700, 33);
+  x.fillStyle = VERM; x.fillRect(M, 236, W - 2*M, 3);
+  // quadro de informações (2 linhas)
+  const L = W - 2*M, c1 = Math.round(L * 0.3), c2 = Math.round(L * 0.35), c3 = L - c1 - c2;
+  const caixa = (cx, cy, w, h, rot, val) => {
+    x.strokeStyle = LIN; x.lineWidth = 2; x.strokeRect(cx, cy, w, h);
+    fonte(700, 20); const lr = quebra(rot, w - 32); fonte(400, 20); const lv = quebra(val || '—', w - 32);
+    const tot = (lr.length + lv.length) * 26; let y = cy + (h - tot) / 2 + 20;
+    fonte(700, 20); x.fillStyle = AZUL; lr.forEach(l => { x.fillText(l, cx + 16, y); y += 26; });
+    fonte(400, 20); x.fillStyle = TX; lv.forEach(l => { x.fillText(l, cx + 16, y); y += 26; });
+  };
+  let y = 268; const h1 = 132, h2 = 132;
+  // "DATA:" e o valor ficam na mesma linha, como no modelo
+  x.strokeStyle = LIN; x.lineWidth = 2; x.strokeRect(M, y, c1, h1);
+  fonte(700, 20); const wD = x.measureText('DATA: ').width; fonte(400, 20); const ld = quebra(R.data, c1 - 32 - wD);
+  let yy = y + (h1 - ld.length * 26) / 2 + 20; fonte(700, 20); x.fillStyle = AZUL; x.fillText('DATA:', M + 16, yy);
+  fonte(400, 20); x.fillStyle = TX; ld.forEach((l, i) => x.fillText(l, M + 16 + (i ? 0 : wD), yy + i * 26));
+  caixa(M + c1, y, c2, h1, 'OFICIAL DE DIA ABMPR:', R.ofDia);
+  caixa(M + c1 + c2, y, c3, h1, 'RESPONDENTE AO OFICIAL DE DIA:', R.resp.map(nomeCompleto).join(', '));
+  y += h1;
+  caixa(M, y, c1 + c2, h2, 'COMANDANTE DE GUARNIÇÃO:', R.cmt.map(nomeCompleto).join(', '));
+  caixa(M + c1 + c2, y, c3, h2, 'ADJUNTO À ABMPR:', R.adj);
+  y += h2 + 40;
+  // faixa azul do título
+  x.fillStyle = AZUL; x.beginPath(); x.roundRect ? x.roundRect(M, y, L, 56, 6) : x.rect(M, y, L, 56); x.fill();
+  fonte(700, 25); x.fillStyle = '#fff'; x.fillText('1. PLANTÃO DO BLOCO ABMPR', M + 24, y + 37);
+  y += 72;
+  // tabela: PLANTÃO | militar | telefone
+  const t1 = Math.round(L * 0.25), t3 = Math.round(L * 0.25), t2 = L - t1 - t3, cab = 52;
+  x.fillStyle = '#eef2f7'; x.fillRect(M, y, L, cab); x.strokeStyle = LIN; x.strokeRect(M, y, L, cab);
+  fonte(700, 21); x.fillStyle = AZUL; x.fillText('Serviço', M + 16, y + 34); x.fillText('Militar (Posto/Grad, Nome Completo)', M + t1 + 16, y + 34); x.fillText('Telefone', M + t1 + t2 + 16, y + 34);
+  x.beginPath(); x.moveTo(M + t1, y); x.lineTo(M + t1, y + cab); x.moveTo(M + t1 + t2, y); x.lineTo(M + t1 + t2, y + cab); x.stroke();
+  y += cab;
+  R.plantao.forEach(n => {
+    fonte(400, 21); const ln = quebra(nomeCompleto(n), t2 - 32), rh = Math.max(80, ln.length * 28 + 30);
+    x.strokeStyle = LIN; x.strokeRect(M, y, L, rh); x.beginPath(); x.moveTo(M + t1, y); x.lineTo(M + t1, y + rh); x.moveTo(M + t1 + t2, y); x.lineTo(M + t1 + t2, y + rh); x.stroke();
+    const meio = y + rh / 2 + 7;
+    fonte(700, 21); x.fillStyle = TX; x.fillText('PLANTÃO', M + 16, meio);
+    fonte(400, 21); ln.forEach((l, i) => x.fillText(l, M + t1 + 16, y + (rh - ln.length * 28) / 2 + 21 + i * 28));
+    x.fillText(telDe(n) || '', M + t1 + t2 + 16, meio);
+    y += rh;
+  });
+  // assinaturas
+  y = y + 110;
+  const assinatura = (cx, nome, cargo) => {
+    centroEm(cx, 'assinado eletronicamente', y, VERM, 400, 15);
+    x.fillStyle = TX; x.fillRect(cx - 230, y + 12, 460, 2);
+    fonte(700, 23); const ls = quebra(nome || '—', 520); ls.forEach((l, i) => centroEm(cx, l, y + 48 + i * 30, TX, 700, 23));
+    centroEm(cx, cargo, y + 48 + ls.length * 30 + 4, AZUL, 700, 19);
+  };
+  const centroEm = (cx, t, yy2, cor, peso, tam) => { x.fillStyle = cor; fonte(peso, tam); x.textAlign = 'center'; x.fillText(t, cx, yy2); x.textAlign = 'left'; };
+  assinatura(M + L * 0.25, R.resp.map(nomeCompleto).join(', '), 'RESPONDENTE AO OFICIAL DE DIA ABMPR');
+  assinatura(M + L * 0.75, R.cmt.map(nomeCompleto).join(', '), 'COMANDANTE DE GUARNIÇÃO ABMPR');
+  // rodapé
+  const yr = H - 150;
+  x.fillStyle = VERM; x.fillRect(M, yr, L, 3);
+  centro('CORPO DE BOMBEIROS – “POR UMA VIDA TODO SACRIFÍCIO É DEVER”', yr + 44, VERM, 700, 20);
+  centro('BR 277 KM 72 Guatupê, São José dos Pinhais, Paraná, 83075-000', yr + 76, '#666', 400, 18);
+  centro('Email: ABMPR@cbm.pr.gov.br', yr + 104, '#666', 400, 18);
+  return cv;
+}
+function nomeArqRel(ext){ return `relatorio-servico-CFO-${$('data').value || 'dia'}.${ext}`; }
+function baixarArquivo(blob, nome){ const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+async function relImagem(){
+  const cv = desenharRelatorio();
+  cv.toBlob(async b => {
+    const f = new File([b], nomeArqRel('png'), {type: 'image/png'});
+    if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: 'Relatório de serviço'}); return; } catch(e) { if (e.name === 'AbortError') return; } }
+    baixarArquivo(b, f.name);
+  }, 'image/png');
+}
+const JSPDF = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
+function carregarJsPdf(){ if (window.jspdf) return Promise.resolve(window.jspdf);
+  return new Promise((ok, erro) => { const sc = document.createElement('script'); sc.src = JSPDF; sc.onload = () => ok(window.jspdf); sc.onerror = () => erro(new Error('sem internet para gerar o PDF')); document.head.appendChild(sc); }); }
+async function relPdf(){
+  const btn = $('relPdf'), t0 = btn.textContent; btn.disabled = true; btn.textContent = 'Gerando…';
+  try {
+    const {jsPDF} = await carregarJsPdf(), cv = desenharRelatorio(), pdf = new jsPDF({unit: 'mm', format: 'a4', orientation: 'portrait'});
+    pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, 210, 297);
+    const b = pdf.output('blob'), f = new File([b], nomeArqRel('pdf'), {type: 'application/pdf'});
+    if (navigator.canShare && navigator.canShare({files: [f]})) { try { await navigator.share({files: [f], title: 'Relatório de serviço'}); return; } catch(e) { if (e.name === 'AbortError') return; } }
+    baixarArquivo(b, f.name);
+  } catch(e) { alert('Não consegui gerar o PDF: ' + e.message); }
+  finally { btn.disabled = false; btn.textContent = t0; }
+}
+document.addEventListener('input', e => { const t = e.target;
+  if (t.id === 'relOf') S.rel.ofDia = t.value; else if (t.id === 'relAdj') S.rel.adj = t.value;
+  else if (t.dataset && t.dataset.tel) { const n = decodeURIComponent(t.dataset.tel), e2 = doEfetivo(n), v = t.value.trim();
+    if (e2) { e2.tel = v; salvarEfetivo(); } else { if (v) TEL[n] = v; else delete TEL[n]; salvarTel(); } } });
+$('relImg').onclick = relImagem; $('relPdf').onclick = relPdf;
 
 // ---------- Mola e folha inferior (skill apple-design: §3–§6, §9, §12) ----------
 // Mola com os dois parâmetros da Apple: amortecimento (1 = sem quicar) e resposta (s).
