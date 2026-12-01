@@ -212,7 +212,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 .verif b{display:block;font-size:15px;margin-bottom:8px}
 .verif .g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .verif select,.verif input{width:100%;background:var(--fill);color:var(--txt);border:0;border-radius:10px;padding:9px 10px;font:inherit;font-size:15px}
-.verif .desc{grid-column:1/-1}
+.verif .vok{display:flex;align-items:center;justify-content:center;border-radius:10px;background:rgba(52,199,89,.14);color:#248a3d;font-weight:700;font-size:14px;letter-spacing:.04em}
 .verif.alt b{color:var(--acc)}
 #visor .vconteudo img+img{margin-top:16px}
 .pagina{position:fixed;inset:0;z-index:25;display:flex;flex-direction:column;background:var(--bg);animation:subir .45s var(--mola) both}
@@ -697,8 +697,8 @@ document.addEventListener('change', e => {
   else if (t.id === 'gCafe') { c.gCafe = Math.max(0, +t.value||0); render(); }
   else if (t.id === 'tipo') { atualizar(true); }
   else if (t.id === 'data') { tipoPelaData(); atualizar(true); }
-  else if (t.dataset && t.dataset.vst !== undefined) { const k = +t.dataset.vst; S.relx.ver[k].st = t.value; salvarRelx();
-    const box = t.closest('.verif'); box.classList.toggle('alt', t.value === 'Com Alteração'); box.querySelector('.desc').hidden = t.value !== 'Com Alteração'; }
+  else if (t.dataset && t.dataset.vst !== undefined) { const k = +t.dataset.vst; S.relx.ver[k].st = t.value; salvarRelx(); t.blur(); renderVerif(); }
+  else if (t.dataset && t.dataset.vfrac !== undefined) { S.relx.ver[+t.dataset.vfrac].frac = t.value; salvarRelx(); }
   else if (t.id === 'minDur') { atualizar(false); }
   else if (t.id === 'grad') { cur().grad = t.value.trim(); atualizar(true); }
   else if (t.dataset.hi !== undefined || t.dataset.hf !== undefined) {
@@ -720,7 +720,9 @@ document.addEventListener('input', e => { const t = e.target;
 });
 $('tab-CFP').onclick = () => trocarCurso('CFP');
 $('tab-CFO').onclick = () => trocarCurso('CFO');
-$('embaralhar').onclick = () => atualizar(true);
+$('embaralhar').onclick = () => Folha.abrir(() => `<div class="arrasta"><h3>Sortear a escala de novo?</h3></div>
+  <p class="sub" style="font-size:15px;margin:4px 0 16px">A ordem dos militares será refeita do zero e as trocas que você fez serão perdidas.</p>
+  <button class="perigo" data-acao="sortear" style="width:100%">Sortear de novo</button><button data-acao="fechar" style="width:100%;margin-top:10px">Cancelar</button>`);
 $('gerar').onclick = gerarImagem;
 
 function salvarPref(){ try { localStorage.setItem('escala-pref2', JSON.stringify({fax:{CFP:S.C.CFP.fax, CFO:S.C.CFO.fax}, hor:S.hor})); } catch(e){} }
@@ -1179,8 +1181,9 @@ function renderVerif(){
   $('relVerif').innerHTML = ITENS_VERIF.map((it, k) => { const v = S.relx.ver[k] || {}, com = v.st === 'Com Alteração';
     return `<div class="verif${com ? ' alt' : ''}"><b>${esc(it)}</b><div class="g">
       <select data-vst="${k}"><option${com ? '' : ' selected'}>Sem Alteração</option><option${com ? ' selected' : ''}>Com Alteração</option></select>
-      <input data-vniv="${k}" placeholder="Nível / quantidade" value="${esc(v.niv || '')}">
-      <input class="desc" data-vdesc="${k}" placeholder="Descrição da alteração" value="${esc(v.desc || '')}"${com ? '' : ' hidden'}></div></div>`; }).join('');
+      ${!com ? `<span class="vok">${descVerif(k, v)}</span>`
+        : NIVEL_VERIF.includes(k) ? `<select data-vfrac="${k}"><option value="">Nível…</option>${['3/4', '1/2', '1/4'].map(f => `<option${v.frac === f ? ' selected' : ''}>${f}</option>`).join('')}</select>`
+        : `<input data-vdesc="${k}" placeholder="Descreva a alteração" value="${esc(v.desc || '')}">`}</div></div>`; }).join('');
 }
 function renderRel(){
   const card = $('relCard'); card.hidden = !S.C.CFO.nomes.trim(); $('relVazio').hidden = !card.hidden; if (card.hidden) return; agendarMini(); renderVerif();
@@ -1210,6 +1213,9 @@ const BRASAO_CB = new Image(); BRASAO_CB.src = 'brasao-cbmpr.png';
 // ---------- Relatório: folha do plantão (1 página) ou relatório completo (várias páginas) ----------
 const ITENS_VERIF = ['Conferência dos níveis da caixa D’Água', 'Funcionamento das bombas de água', 'Nível de combustível gerador',
   'Teste gerador (automático)', 'Trancamento porta sala técnica', 'Conferência de papel higiênico', 'Conferência material de faxina'];
+// itens de nível (caixa d'água e combustível): CHEIO quando normal; com alteração escolhe 3/4, 1/2 ou 1/4
+const NIVEL_VERIF = [0, 2];
+const descVerif = (k, v) => (v.st === 'Com Alteração') ? (NIVEL_VERIF.includes(k) ? (v.frac || '') : (v.desc || '')) : (NIVEL_VERIF.includes(k) ? 'CHEIO' : 'NORMAL');
 const relxNovo = () => ({alt: '', ver: ITENS_VERIF.map(() => ({st: 'Sem Alteração', niv: '', desc: ''}))});
 try { S.relx = JSON.parse(localStorage.getItem('escala-relx') || 'null'); } catch(e) {}
 if (!S.relx || !Array.isArray(S.relx.ver)) S.relx = relxNovo();
@@ -1344,8 +1350,8 @@ function desenharRelatorio(completo){
     fonte(400, 21); const pls = alt.split('\n').flatMap(l => quebra(l || ' ', L - 8));
     pls.forEach(l => { if (y + 30 > LIMITE()) novaPagina(); fonte(400, 21); x.fillStyle = TX; x.fillText(l, M + 4, y + 22); y += 30; }); y += 30;
     faixa('4.1 VERIFICAÇÕES DIÁRIAS');
-    tabela([{t: 'Item de Verificação', w: .32}, {t: 'Status', w: .2}, {t: 'Nível / Quantidade de Materiais', w: .22}, {t: 'Descrição da Alteração', w: .26}],
-      ITENS_VERIF.map((it, k) => { const v = S.relx.ver[k] || {}; return [it, v.st || 'Sem Alteração', v.niv || '', v.desc || '']; }), {tam: 18});
+    tabela([{t: 'Item de Verificação', w: .38}, {t: 'Status', w: .22}, {t: 'Descrição da Alteração', w: .4}],
+      ITENS_VERIF.map((it, k) => { const v = S.relx.ver[k] || {}; return [it, v.st || 'Sem Alteração', descVerif(k, v)]; }), {tam: 18});
   }
   // ---- assinaturas e rodapé (última página) ----
   if (y + 330 > H - 40) novaPagina();
@@ -1403,7 +1409,7 @@ async function relPdf(){
 }
 document.addEventListener('input', e => { const t = e.target;
   if (t.id === 'relAlt') { S.relx.alt = t.value; salvarRelx(); return; }
-  if (t.dataset && (t.dataset.vniv !== undefined || t.dataset.vdesc !== undefined)) { const k = +(t.dataset.vniv ?? t.dataset.vdesc); S.relx.ver[k][t.dataset.vniv !== undefined ? 'niv' : 'desc'] = t.value; salvarRelx(); return; }
+  if (t.dataset && t.dataset.vdesc !== undefined) { S.relx.ver[+t.dataset.vdesc].desc = t.value; salvarRelx(); return; }
   if (t.id === 'relOf') S.rel.ofDia = t.value; else if (t.id === 'relAdj') S.rel.adj = t.value;
   // o que for digitado fica guardado à parte: carregar um efetivo novo não apaga
   else if (t.dataset && t.dataset.tel) { const n = decodeURIComponent(t.dataset.tel); t.value = mascaraTel(t.value); TEL[n] = t.value; salvarTel(); } });
@@ -1569,6 +1575,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.remover) { const n = decodeURIComponent(t.dataset.remover), c = cur();
     c.nomes = lerNomes(c.nomes).filter(x => x !== n).join('\n'); $('nomes').value = c.nomes; Folha.fechar(); atualizar(true); }
   else if (t.dataset.acao === 'fechar') Folha.fechar();
+  else if (t.dataset.acao === 'sortear') { Folha.fechar(); atualizar(true); vibrar(12); }
   else if (t.dataset.acao === 'zerar') { vibrar(15); Folha.fechar(); zerarServico(); $('textoBox').hidden = true; irAba('mil'); }
   else if (t.dataset.fechar) fecharPg(t.dataset.fechar);
   else if (t.dataset.corrigir) { const k = t.dataset.corrigir;
