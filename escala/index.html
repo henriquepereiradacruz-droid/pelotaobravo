@@ -130,6 +130,12 @@ details[open] summary::after{transform:rotate(90deg)}
 .vconteudo img{display:block;width:100%;max-width:820px;margin:0 auto;border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.25);background:#fff}
 .vrodape{display:flex;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));background:var(--bar);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px)}
 .vrodape button{flex:1}
+.cadbox{margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--warn-bg)}
+.cadl{display:grid;grid-template-columns:1fr auto;gap:6px 8px;align-items:center;padding:8px 0;border-top:.5px solid var(--line)}
+.cadl:first-of-type{border-top:0}
+.cadl b{grid-column:1/-1;font-size:15px}.cadl .ok{color:var(--ok);font-weight:400;font-size:13px}
+.cadl select,.cadl input{width:100%;background:var(--fill);color:var(--txt);border:0;border-radius:10px;padding:9px 10px;font:inherit;font-size:15px}
+.cadl select{grid-column:1/-1}.cadl input{grid-column:1}.cadl button{padding:9px 14px}
 .plant{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:10px 0;border-top:.5px solid var(--line)}
 .plant b{font-size:12px;color:var(--acc);letter-spacing:.04em}
 .plant span{font-weight:400;font-size:15px}
@@ -219,6 +225,7 @@ details[open] summary::after{transform:rotate(90deg)}
     <div><label for="relAdj">Adjunto à ABMPR</label><input id="relAdj" placeholder="Ex.: 3º Sgt. QPBM Fulano"></div>
   </div>
   <div id="relInfo" class="mut" style="margin-top:10px"></div>
+  <div id="relCad"></div>
   <div id="relLista"></div>
   <button id="relVer" class="pri" style="width:100%;margin-top:12px">Visualizar</button>
   <div class="row" style="margin-top:10px"><button id="relImg">Baixar imagem</button><button id="relPdf">Baixar PDF</button></div>
@@ -544,6 +551,10 @@ document.addEventListener('click', e => {
     c.pt[tipo()][+ti] = POSTOS[S.curso].filter(x => x === p ? !arr.includes(p) : arr.includes(x));
     $('imgBox').innerHTML = ''; atualizar(false);
   }
+  else if (t.dataset.cadsave) { const n = decodeURIComponent(t.dataset.cadsave), q = s2 => document.querySelector(`[${s2}="${t.dataset.cadsave}"]`);
+    const nome = q('data-cadn').value.trim().replace(/\s+/g, ' ');
+    if (!nome) { q('data-cadn').focus(); return; }
+    CAD[n] = {gf: q('data-cadg').value, n: nome}; salvarCad(); vibrar(10); t.blur(); renderRel(); }
   else if (t.dataset.fq) { const [i, d2] = t.dataset.fq.split('|').map(Number); c.fax[i].q = Math.max(1, Math.min(6, c.fax[i].q + d2)); salvarPref(); renderFax(); render(); }
   else if (t.dataset.fd) { c.fax.splice(+t.dataset.fd, 1); salvarPref(); renderFax(); render(); }
   else if (t.id === 'faxAdd') { c.fax.push({l:'', q:1}); renderFax(); const ins = $('faxLista').querySelectorAll('input'); ins[ins.length-1].focus(); }
@@ -950,7 +961,13 @@ new MutationObserver(() => { const ps = [...$('pessoas').children], sig = ps.map
 let TEL = {}; // telefones digitados no app (ficam só neste celular)
 try { TEL = JSON.parse(localStorage.getItem('escala-tel') || '{}'); } catch(e) {}
 const salvarTel = () => { try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} };
-const doEfetivo = nome => EFETIVO.find(e => nomeEscala(e) === nome && e.c === 'CFO') || EFETIVO.find(e => nomeEscala(e) === nome);
+// militares cadastrados no próprio app (fora do arquivo do efetivo); ficam só neste celular
+let CAD = {}; try { CAD = JSON.parse(localStorage.getItem('escala-cad') || '{}'); } catch(e) {}
+const salvarCad = () => { try { localStorage.setItem('escala-cad', JSON.stringify(CAD)); } catch(e) {} };
+const doArquivo = nome => EFETIVO.find(e => nomeEscala(e) === nome && e.c === 'CFO') || EFETIVO.find(e => nomeEscala(e) === nome);
+const doEfetivo = nome => { const e = doArquivo(nome); if (e) return e; const c = CAD[nome]; if (!c || !c.n) return null;
+  const m = nome.match(/^(Al\s+Sd|Al\s+Of|Cad|Sd)\s+(.*)$/i);
+  return {n: c.n, gf: c.gf, g: m ? m[1] : 'Cad', ng: m ? m[2] : nome, c: 'CFO', f: false, local: true}; };
 const nomeCompleto = nome => { const e = doEfetivo(nome); return e ? `${e.gf || e.g} ${e.n}` : nome; };
 // nome completo em partes, com o nome de guerra marcado para sair em negrito (como no boletim)
 function partesNome(nome){
@@ -1005,6 +1022,15 @@ function renderRel(){
   if (!R.cmt.length) falta.push('marque o <b>Cmt</b> (Comandante de Guarnição)');
   $('relInfo').innerHTML = `Data: ${esc(R.data)}` + (falta.length ? `<div class="av-warn" style="margin-top:8px;padding:8px 10px;border-radius:10px">Para o relatório, ${falta.join(' e ')}.</div>` : '');
   if (document.activeElement && document.activeElement.classList.contains('tel')) return;
+  // quem não está no arquivo do efetivo: cadastra aqui (graduação + nome completo)
+  const fora = [...R.resp, ...R.cmt, ...R.plantao].filter(n => !doArquivo(n));
+  const ativo = document.activeElement && document.activeElement.closest && document.activeElement.closest('#relCad');
+  if (!ativo) $('relCad').innerHTML = fora.length ? `<div class="cadbox"><div class="mut" style="margin-bottom:6px">Fora do efetivo — informe a graduação e o nome completo:</div>` +
+    fora.map(n => { const c = CAD[n] || {}, gf = c.gf || 'Cad. 1º BM';
+      return `<div class="cadl"><b>${esc(n)}</b>${c.n ? ' <span class="ok">✓ salvo</span>' : ''}
+        <select data-cadg="${encodeURIComponent(n)}">${['Cad. 1º BM','Cad. 3º BM','Aluno Soldado BM'].map(g => `<option${g === gf ? ' selected' : ''}>${g}</option>`).join('')}</select>
+        <input data-cadn="${encodeURIComponent(n)}" placeholder="Nome completo" value="${esc(c.n || '')}">
+        <button data-cadsave="${encodeURIComponent(n)}">Salvar</button></div>`; }).join('') + '</div>' : '';
   $('relLista').innerHTML = [...R.cmt.map(n => ['CMT GU', n]), ...R.plantao.map(n => ['PLANTÃO', n])].map(([rot, n]) => `<div class="plant"><b>${rot}</b><span>${nomeHtml(n)}</span>
     <input class="tel" type="tel" inputmode="tel" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"></div>`).join('');
 }
