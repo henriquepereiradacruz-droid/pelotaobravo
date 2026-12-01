@@ -132,7 +132,8 @@ details[open] summary::after{transform:rotate(90deg)}
 .vrodape button{flex:1}
 .plant{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:10px 0;border-top:.5px solid var(--line)}
 .plant b{font-size:12px;color:var(--acc);letter-spacing:.04em}
-.plant span{font-weight:600;font-size:15px}
+.plant span{font-weight:400;font-size:15px}
+.plant span strong{font-weight:700}
 .plant .tel{grid-column:1/-1;padding:8px 10px;font-size:16px}
 #escuro{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.4);opacity:0;pointer-events:none}
 #escuro.on{pointer-events:auto}
@@ -951,6 +952,22 @@ try { TEL = JSON.parse(localStorage.getItem('escala-tel') || '{}'); } catch(e) {
 const salvarTel = () => { try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} };
 const doEfetivo = nome => EFETIVO.find(e => nomeEscala(e) === nome && e.c === 'CFO') || EFETIVO.find(e => nomeEscala(e) === nome);
 const nomeCompleto = nome => { const e = doEfetivo(nome); return e ? `${e.gf || e.g} ${e.n}` : nome; };
+// nome completo em partes, com o nome de guerra marcado para sair em negrito (como no boletim)
+function partesNome(nome){
+  const e = doEfetivo(nome);
+  if (!e) return nome.split(' ').map((t, i) => ({t, b: i > 0 && t === t.toUpperCase() && /[A-ZÀ-Ú]{2}/.test(t)}));
+  const grad = (e.gf || e.g).split(' ').map(t => ({t, b: false}));
+  const ws = e.n.split(' ').map(t => ({t, b: false})), W = ws.map(w => norm(w.t)), G = norm(e.ng).split(' ').filter(Boolean);
+  // 1º: o nome de guerra inteiro em sequência (ex.: "Dos Santos", "de Medeiros")
+  let achou = false;
+  for (let i = 0; i + G.length <= W.length && !achou; i++) if (G.every((g, k) => W[i + k] === g)) { for (let k = 0; k < G.length; k++) ws[i + k].b = true; achou = true; }
+  // 2º: palavra por palavra (ex.: "Matheus ... Silva", "Henrique ... Cruz")
+  if (!achou) G.forEach(g => { const i = W.findIndex((w, j) => !ws[j].b && (w === g || (g.length === 1 && w.startsWith(g))));
+    if (i < 0) return; if (g.length === 1 && W[i].length > 1) { const w = ws[i].t; ws.splice(i, 1, {t: w[0], b: true, junto: true}, {t: w.slice(1), b: false}); W.splice(i, 1, g, W[i].slice(1)); } else ws[i].b = true; });
+  return [...grad, ...ws];
+}
+const partesVarios = nomes => nomes.flatMap((n, i) => i ? [{t: ',', b: false, junto: true}, ...partesNome(n)] : partesNome(n));
+const nomeHtml = nome => partesNome(nome).map((p, i, a) => (i && !p.junto && !(a[i-1] && a[i-1].junto) ? ' ' : '') + (p.b ? `<strong>${esc(p.t)}</strong>` : esc(p.t))).join('');
 function mascaraTel(v){
   const d = String(v).replace(/\D/g, '').slice(0, 11);
   if (!d) return '';
@@ -988,7 +1005,7 @@ function renderRel(){
   if (!R.cmt.length) falta.push('marque o <b>Cmt</b> (Comandante de Guarnição)');
   $('relInfo').innerHTML = `Data: ${esc(R.data)}` + (falta.length ? `<div class="av-warn" style="margin-top:8px;padding:8px 10px;border-radius:10px">Para o relatório, ${falta.join(' e ')}.</div>` : '');
   if (document.activeElement && document.activeElement.classList.contains('tel')) return;
-  $('relLista').innerHTML = [...R.cmt.map(n => ['CMT GU', n]), ...R.plantao.map(n => ['PLANTÃO', n])].map(([rot, n]) => `<div class="plant"><b>${rot}</b><span>${esc(nomeCompleto(n))}</span>
+  $('relLista').innerHTML = [...R.cmt.map(n => ['CMT GU', n]), ...R.plantao.map(n => ['PLANTÃO', n])].map(([rot, n]) => `<div class="plant"><b>${rot}</b><span>${nomeHtml(n)}</span>
     <input class="tel" type="tel" inputmode="tel" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"></div>`).join('');
 }
 const BRASAO_PR = new Image(); BRASAO_PR.src = 'brasao-pr.png';
@@ -1013,14 +1030,23 @@ function desenharRelatorio(){
   x.fillStyle = VERM; x.fillRect(M, 236, W - 2*M, 3);
   // quadro de informações (2 linhas)
   const L = W - 2*M, c1 = Math.round(L * 0.3), c2 = Math.round(L * 0.35), c3 = L - c1 - c2;
+  // texto com partes em negrito: quebra em linhas e desenha
+  const ricas = (partes, larg, tam) => { const ls = [[]]; let w = 0;
+    partes.forEach(p => { fonte(p.b ? 700 : 400, tam); const esp = (ls[ls.length - 1].length && !p.junto) ? x.measureText(' ').width : 0, pw = x.measureText(p.t).width;
+      if (w + esp + pw > larg && ls[ls.length - 1].length && !p.junto) { ls.push([]); w = 0; ls[ls.length - 1].push({...p, esp: 0, w: pw}); w = pw; }
+      else { ls[ls.length - 1].push({...p, esp, w: pw}); w += esp + pw; } });
+    return ls.map(l => ({partes: l, w: l.reduce((s, p) => s + p.esp + p.w, 0)})); };
+  const pintaRica = (linha, x0, y0, tam, cor, centro) => { let px = centro ? x0 - linha.w / 2 : x0; x.fillStyle = cor; x.textAlign = 'left';
+    linha.partes.forEach(p => { px += p.esp; fonte(p.b ? 700 : 400, tam); x.fillText(p.t, px, y0); px += p.w; }); };
+  const runsDe = v => Array.isArray(v) ? v : String(v || '—').split(' ').map(t => ({t, b: false}));
   // caixa do quadro; centro = texto centralizado (para nomes curtos não parecerem incompletos)
   const caixa = (cx, cy, w, h, rot, val, centro, extra) => {
     x.strokeStyle = LIN; x.lineWidth = 2; x.strokeRect(cx, cy, w, h);
-    fonte(700, 20); const lr = quebra(rot, w - 32); fonte(400, 20); const lv = quebra(val || '—', w - 32);
+    fonte(700, 20); const lr = quebra(rot, w - 32); const lv = ricas(runsDe(val && val.length ? val : '—'), w - 32, 20);
     const le = extra ? [extra] : [], tot = (lr.length + lv.length + le.length) * 26; let y = cy + (h - tot) / 2 + 20;
     const px = centro ? cx + w / 2 : cx + 16; x.textAlign = centro ? 'center' : 'left';
     fonte(700, 20); x.fillStyle = AZUL; lr.forEach(l => { x.fillText(l, px, y); y += 26; });
-    fonte(400, 20); x.fillStyle = TX; lv.forEach(l => { x.fillText(l, px, y); y += 26; });
+    lv.forEach(l => { pintaRica(l, px, y, 20, TX, centro); y += 26; });
     le.forEach(l => { fonte(700, 20); const wr = x.measureText('Telefone: ').width; fonte(400, 20); const wv = x.measureText(l).width;
       const x0 = centro ? px - (wr + wv) / 2 : px; x.textAlign = 'left';
       fonte(700, 20); x.fillStyle = AZUL; x.fillText('Telefone: ', x0, y); fonte(400, 20); x.fillStyle = TX; x.fillText(l, x0 + wr, y); y += 26; });
@@ -1033,9 +1059,9 @@ function desenharRelatorio(){
   let yy = y + (h1 - ld.length * 26) / 2 + 20; fonte(700, 20); x.fillStyle = AZUL; x.fillText('DATA:', M + 16, yy);
   fonte(400, 20); x.fillStyle = TX; ld.forEach((l, i) => x.fillText(l, M + 16 + (i ? 0 : wD), yy + i * 26));
   caixa(M + c1, y, c2, h1, 'OFICIAL DE DIA ABMPR:', R.ofDia, true);
-  caixa(M + c1 + c2, y, c3, h1, 'RESPONDENTE AO OFICIAL DE DIA:', R.resp.map(nomeCompleto).join(', '), true);
+  caixa(M + c1 + c2, y, c3, h1, 'RESPONDENTE AO OFICIAL DE DIA:', partesVarios(R.resp), true);
   y += h1;
-  caixa(M, y, c1 + c2, h2, 'COMANDANTE DE GUARNIÇÃO:', R.cmt.map(nomeCompleto).join(', '), false, R.cmt.map(telDe).filter(Boolean).join(' / '));
+  caixa(M, y, c1 + c2, h2, 'COMANDANTE DE GUARNIÇÃO:', partesVarios(R.cmt), false, R.cmt.map(telDe).filter(Boolean).join(' / '));
   caixa(M + c1 + c2, y, c3, h2, 'ADJUNTO À ABMPR:', R.adj, true);
   y += h2 + 40;
   // faixa azul do título
@@ -1049,11 +1075,11 @@ function desenharRelatorio(){
   x.beginPath(); x.moveTo(M + t1, y); x.lineTo(M + t1, y + cab); x.moveTo(M + t1 + t2, y); x.lineTo(M + t1 + t2, y + cab); x.stroke();
   y += cab;
   R.plantao.forEach(n => {
-    fonte(400, 21); const ln = quebra(nomeCompleto(n), t2 - 32), rh = Math.max(80, ln.length * 28 + 30);
+    const ln = ricas(partesNome(n), t2 - 32, 21), rh = Math.max(80, ln.length * 28 + 30);
     x.strokeStyle = LIN; x.strokeRect(M, y, L, rh); x.beginPath(); x.moveTo(M + t1, y); x.lineTo(M + t1, y + rh); x.moveTo(M + t1 + t2, y); x.lineTo(M + t1 + t2, y + rh); x.stroke();
     const meio = y + rh / 2 + 7;
     fonte(700, 21); x.fillStyle = TX; x.fillText('PLANTÃO', M + 16, meio);
-    fonte(400, 21); ln.forEach((l, i) => x.fillText(l, M + t1 + 16, y + (rh - ln.length * 28) / 2 + 21 + i * 28));
+    ln.forEach((l, i) => pintaRica(l, M + t1 + 16, y + (rh - ln.length * 28) / 2 + 21 + i * 28, 21, TX, false)); fonte(400, 21); x.fillStyle = TX;
     x.fillText(telDe(n) || '', M + t1 + t2 + 16, meio);
     y += rh;
   });
@@ -1062,12 +1088,12 @@ function desenharRelatorio(){
   const assinatura = (cx, nome, cargo) => {
     centroEm(cx, 'assinado eletronicamente', y, VERM, 400, 15);
     x.fillStyle = TX; x.fillRect(cx - 230, y + 12, 460, 2);
-    fonte(700, 23); const ls = quebra(nome || '—', 520); ls.forEach((l, i) => centroEm(cx, l, y + 48 + i * 30, TX, 700, 23));
+    const ls = ricas(nome.length ? nome : runsDe('—'), 520, 23); ls.forEach((l, i) => pintaRica(l, cx, y + 48 + i * 30, 23, TX, true));
     centroEm(cx, cargo, y + 48 + ls.length * 30 + 4, AZUL, 700, 19);
   };
   const centroEm = (cx, t, yy2, cor, peso, tam) => { x.fillStyle = cor; fonte(peso, tam); x.textAlign = 'center'; x.fillText(t, cx, yy2); x.textAlign = 'left'; };
-  assinatura(M + L * 0.25, R.resp.map(nomeCompleto).join(', '), 'RESPONDENTE AO OFICIAL DE DIA ABMPR');
-  assinatura(M + L * 0.75, R.cmt.map(nomeCompleto).join(', '), 'COMANDANTE DE GUARNIÇÃO ABMPR');
+  assinatura(M + L * 0.25, partesVarios(R.resp), 'RESPONDENTE AO OFICIAL DE DIA ABMPR');
+  assinatura(M + L * 0.75, partesVarios(R.cmt), 'COMANDANTE DE GUARNIÇÃO ABMPR');
   // rodapé
   const yr = H - 150;
   x.fillStyle = VERM; x.fillRect(M, yr, L, 3);
