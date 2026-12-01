@@ -344,7 +344,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 6 (relatório sem repetição)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 7 (quadro de alterações)</div>
 </section>
 </main>
 
@@ -1356,10 +1356,20 @@ function desenharRelatorio(completo){
     if (comFax.length) { sec('FAXINAS E MISSÕES');
       comFax.forEach(D => { subtitulo(D.k); tabela([{t: 'Tarefa / Setor', w: .36}, {t: 'Aluno Escalado', w: .64}], D.fax.map(f => [f.local, f.quem.length ? f.quem.map(n => partesNome(n)) : [runsDe('—')]]), {tam: 19}); }); }
     // alterações e verificações
+    // quadro de alterações: sempre com espaço (linhas para escrever à mão, se precisar)
     sec('ALTERAÇÕES / OBSERVAÇÕES GERAIS');
-    const alt = (S.relx.alt || '').trim() || 'Sem alterações.';
-    fonte(400, 21); const pls = alt.split('\n').flatMap(l => quebra(l || ' ', L - 8));
-    pls.forEach(l => { if (y + 30 > LIMITE()) novaPagina(); fonte(400, 21); x.fillStyle = TX; x.fillText(l, M + 4, y + 22); y += 30; }); y += 30;
+    const alt = (S.relx.alt || '').trim();
+    fonte(400, 21); const pls = alt ? alt.split('\n').flatMap(l => quebra(l || ' ', L - 40)) : ['Sem alterações.'];
+    const LH = 40, nLin = Math.max(8, pls.length + 2), hq = nLin * LH + 20;
+    if (y + Math.min(hq, 400) > LIMITE()) novaPagina();
+    let yq = y; x.strokeStyle = LIN; x.lineWidth = 2;
+    for (let i = 0; i < nLin; i++) { if (yq + LH > LIMITE()) { x.strokeRect(M, y, L, yq - y + 10); novaPagina(); yq = y; }
+      x.beginPath(); x.moveTo(M + 16, yq + LH + 6); x.lineTo(M + L - 16, yq + LH + 6); x.strokeStyle = '#e3e8ee'; x.stroke();
+      if (pls[i] !== undefined) { fonte(400, 21); x.fillStyle = pls[i] === 'Sem alterações.' && !alt ? '#888' : TX; x.fillText(pls[i], M + 20, yq + LH - 4); }
+      yq += LH; }
+    x.strokeStyle = LIN; x.strokeRect(M, y, L, yq - y + 14); y = yq + 48;
+    // verificações e assinaturas ficam sempre juntas (a assinatura nunca fica sozinha na última página)
+    if (y + 56 + 70 + 50 + ITENS_VERIF.length * 56 + 34 + 330 > H - 40) novaPagina();
     sec('VERIFICAÇÕES DIÁRIAS');
     tabela([{t: 'Item de Verificação', w: .38}, {t: 'Status', w: .22}, {t: 'Descrição da Alteração', w: .4}],
       ITENS_VERIF.map((it, k) => { const v = S.relx.ver[k] || {}; return [it, v.st || 'Sem Alteração', descVerif(k, v)]; }), {tam: 18});
