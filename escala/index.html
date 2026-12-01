@@ -292,7 +292,6 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
     <div class="sech">Escala montada</div>
     <div class="caixa">
       <button class="lin linBtn" id="abrirEscala"><span>Ver e trocar nomes</span><span class="seta">›</span></button>
-      <button class="lin linBtn" id="abrirFaxina"><span>Faxina e missões</span><span class="seta">›</span></button>
       <button class="lin linBtn" id="embaralhar"><span>Sortear de novo</span><span class="seta">↻</span></button>
     </div>
     <div class="fixo"><button class="pri" id="gerar">Gerar imagens do WhatsApp</button></div>
@@ -345,7 +344,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 01/12 11h04</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 3 (almoço do CFO)</div>
 </section>
 </main>
 
@@ -391,6 +390,7 @@ const POSTOS = {
 const POSTOS_EXTRA = ['Lavanderia','Bloco sala de aula'];
 const TURNOS = {
   semana: [
+    {nome:'Almoço', a:12*60, b:13*60+30, so:'CFO'},   // almoço: só o plantão do CFO
     {nome:'Noite', a:18*60, b:24*60},
     {nome:'Madrugada', a:24*60, b:24*60+330, madr:true}
   ],
@@ -413,7 +413,7 @@ const DIAS = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-fe
 // ---------- Estado ----------
 function novoCurso(c){
   return {nomes:'', ae:new Set(), fixG:new Set(), cmt:new Set(), resp:new Set(), fem:new Set(), sob:new Set(), gost:new Set(), usaSob:false, cfpServ:true,
-          pt:{semana:TURNOS.semana.map(() => POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p))), fds:TURNOS.fds.map(() => POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p)))},
+          pt:{semana:TURNOS.semana.map(t => t.so ? ['Alpendre'] : POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p))), fds:TURNOS.fds.map(() => POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p)))},
           gGuar:c==='CFP'?2:0, gCafe:c==='CFP'?2:0, plano:null, fax:FAXINA[c].map(l => ({l, q:qtdPadrao(l)})), grad:c==='CFO'?'Cad':'Sd'};
 }
 const S = {curso:'CFP', C:{CFP:novoCurso('CFP'), CFO:novoCurso('CFO')}, sel:null, hor:{}, rel:{ofDia:'', adj:''}};
@@ -457,14 +457,14 @@ function achaGrad(l){
   }
   return '';
 }
-function dividir(a, b, k){ // k horários o mais iguais possível, em múltiplos de 5 min
-  const u = (b - a) / 5, base = Math.floor(u / k), r = u % k, s = []; let t = a;
-  for (let i=0;i<k;i++){ const d = (base + (i < r ? 1 : 0)) * 5; s.push([t, t+d]); t += d; }
+function dividir(a, b, k){ // k horários iguais; se não der certo em minutos, o mais iguais possível em múltiplos de 5 min
+  const len = b - a, passo = len % k === 0 ? 1 : 5, u = len / passo, base = Math.floor(u / k), r = u % k, s = []; let t = a;
+  for (let i=0;i<k;i++){ const d = (base + (i < r ? 1 : 0)) * passo; s.push([t, t+d]); t += d; }
   return s;
 }
 const minDur = () => Math.min(MAX_MIN, Math.max(10, +$('minDur').value || 15));
 function disponiveis(){ const c = cur(); return POSTOS[S.curso].filter(p => !(S.curso === 'CFO' && p === 'Alpendre' && c.cfpServ)); }
-function postosTurno(ti){ const d = disponiveis(); return cur().pt[tipo()][ti].filter(p => d.includes(p)); }
+function postosTurno(ti){ const t = TURNOS[tipo()][ti]; if (t && t.so && t.so !== S.curso) return []; const d = t && t.so ? POSTOS[S.curso] : disponiveis(); return (cur().pt[tipo()][ti] || []).filter(p => d.includes(p)); }
 // quantos horários um turno terá com n militares e P postos
 function calcK(t, n, P){
   const len = t.b - t.a, kMin = Math.ceil(len / MAX_MIN), kCap = Math.max(1, Math.floor(len / minDur()));
@@ -594,6 +594,7 @@ function render(){
 function cfgTurnos(nomes){
   const c = cur(), d = disponiveis(), G = Math.min(c.gGuar, nomes.length);
   $('turnosCfg').innerHTML = turnos().map((t, ti) => {
+    if (t.so && t.so !== S.curso) return '';
     const ab = postosTurno(ti), P = ab.length, n = nomes.length - (t.madr ? G : 0);
     let info = 'Turno sem postos.';
     if (P && n) {
@@ -733,10 +734,10 @@ $('embaralhar').onclick = () => Folha.abrir(() => `<div class="arrasta"><h3>Sort
   <button class="perigo" data-acao="sortear" style="width:100%">Sortear de novo</button><button data-acao="fechar" style="width:100%;margin-top:10px">Cancelar</button>`);
 $('gerar').onclick = gerarImagem;
 
-function salvarPref(){ try { localStorage.setItem('escala-pref2', JSON.stringify({fax:{CFP:S.C.CFP.fax, CFO:S.C.CFO.fax}, hor:S.hor})); } catch(e){} }
+function salvarPref(){ try { localStorage.setItem('escala-pref2', JSON.stringify({fax:{CFP:S.C.CFP.fax, CFO:S.C.CFO.fax}, hor:S.hor, vt: 3})); } catch(e){} }
 function lerPref(){ try { const p = JSON.parse(localStorage.getItem('escala-pref2')||'{}');
   if (p.fax) for (const k of ['CFP','CFO']) if (Array.isArray(p.fax[k])) S.C[k].fax = p.fax[k];
-  if (p.hor) S.hor = p.hor; } catch(e){} }
+  if (p.hor && p.vt === 3) S.hor = p.hor; } catch(e){} }
 
 // ---------- Imagem para WhatsApp ----------
 const LOGO = new Image(); LOGO.src = 'icone-192.png';
@@ -1565,7 +1566,7 @@ function folhaPessoa(n){
 }
 let TURNO_INFO = {};
 function folhaTurno(ti){
-  return () => { const t = turnos()[ti]; if (!t) return ''; const ab = postosTurno(ti), d = disponiveis();
+  return () => { const t = turnos()[ti]; if (!t) return ''; const ab = postosTurno(ti), d = t.so ? POSTOS[S.curso] : disponiveis();
     return `<div class="arrasta"><h3>${t.nome}</h3><div class="sub">${esc(TURNO_INFO[ti] || '')}</div></div>
       <div class="ops"><div class="op"><span class="t"><b>Início</b></span><input type="time" step="300" data-hi="${ti}" value="${hhmm(t.a)}"></div>
       <div class="op"><span class="t"><b>Término</b></span><input type="time" step="300" data-hf="${ti}" value="${hhmm(t.b)}"></div></div>
@@ -1597,7 +1598,7 @@ const botaoLer = () => $('vazio').hidden ? $('btnLer') : $('btnLerVazio');
 $('btnDigitar').onclick = $('btnEditarTexto').onclick = () => { $('textoBox').hidden = false; $('nomes').value = cur().nomes; uiPos(); $('nomes').focus(); };
 $('btnTextoOk').onclick = () => { cur().nomes = $('nomes').value; $('textoBox').hidden = true; atualizar(true); };
 $('abrirEscala').onclick = () => abrirPg('pgEscala');
-$('abrirFaxina').onclick = () => {
+if ($('abrirFaxina')) $('abrirFaxina').onclick = () => {
   const f = S.fax || [], c = cur();
   const vezes = {}; f.forEach(x => x.quem.forEach(n => vezes[n] = (vezes[n] || 0) + 1));
   const nRep = Object.values(vezes).filter(v => v > 1).length;
@@ -1631,10 +1632,11 @@ function dica(k){
 const CONJ = ['ae', 'fixG', 'cmt', 'resp', 'fem', 'sob', 'gost'];
 let tSalvar; function salvarServico(){ clearTimeout(tSalvar); tSalvar = setTimeout(() => { try {
   const C = {}; for (const k of ['CFP', 'CFO']) { const c = S.C[k], o = {}; for (const [ch, v] of Object.entries(c)) o[ch] = v instanceof Set ? [...v] : v; C[k] = o; }
-  localStorage.setItem('escala-servico', JSON.stringify({C, data: $('data').value, tipo: $('tipo').value, rel: S.rel, hor: S.hor})); } catch(e) {} }, 300); }
+  localStorage.setItem('escala-servico', JSON.stringify({C, data: $('data').value, tipo: $('tipo').value, rel: S.rel, hor: S.hor, vt: 3})); } catch(e) {} }, 300); }
 function lerServico(){ try { const o = JSON.parse(localStorage.getItem('escala-servico') || 'null'); if (!o || !o.C) return false;
-  for (const k of ['CFP', 'CFO']) { const c = S.C[k], g = o.C[k] || {}; for (const [ch, v] of Object.entries(g)) c[ch] = CONJ.includes(ch) ? new Set(v || []) : v; c.fax = c.fax || novoCurso(k).fax; }
-  if (o.data) $('data').value = o.data; if (o.tipo) $('tipo').value = o.tipo; S.rel = o.rel || S.rel; if (o.hor) S.hor = o.hor;
+  for (const k of ['CFP', 'CFO']) { const c = S.C[k], g = o.C[k] || {}; for (const [ch, v] of Object.entries(g)) c[ch] = CONJ.includes(ch) ? new Set(v || []) : v; c.fax = c.fax || novoCurso(k).fax;
+    if (o.vt !== 3) { c.pt = novoCurso(k).pt; c.plano = null; } }
+  if (o.data) $('data').value = o.data; if (o.tipo) $('tipo').value = o.tipo; S.rel = o.rel || S.rel; if (o.hor && o.vt === 3) S.hor = o.hor;
   $('nomes').value = cur().nomes || ''; return !!(S.C.CFP.nomes || S.C.CFO.nomes); } catch(e) { return false; } }
 const _atualizar = atualizar; atualizar = function(r){ _atualizar(r); uiPos(); salvarServico(); };
 const _render = render; render = function(){ _render(); uiPos(); salvarServico(); };
