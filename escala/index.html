@@ -1599,8 +1599,8 @@ $('abrirEscala').onclick = () => abrirPg('pgEscala');
 $('abrirFaxina').onclick = () => {
   const f = S.fax || [], c = cur();
   const vezes = {}; f.forEach(x => x.quem.forEach(n => vezes[n] = (vezes[n] || 0) + 1));
-  const min = (S.R && S.R.min) || {}, nRep = Object.values(vezes).filter(v => v > 1).length;
-  const nomeFax = n => `<div class="fxn${vezes[n] > 1 ? ' fxrep' : ''}">${esc(n)}${vezes[n] > 1 ? ` <span class="rep">${vezes[n]}×</span>` : ''}<small>${dur(min[n] || 0)} de posto</small></div>`;
+  const nRep = Object.values(vezes).filter(v => v > 1).length;
+  const nomeFax = n => `<div class="fxn${vezes[n] > 1 ? ' fxrep' : ''}">${esc(n)}${vezes[n] > 1 ? ` <span class="rep">${vezes[n]}×</span>` : ''}</div>`;
   $('faxView').innerHTML = f.length ? (nRep ? `<div class="av-warn" style="margin-bottom:10px">${nRep} militar(es) com mais de uma função (marcados com ×).</div>` : '<div class="av-ok" style="margin-bottom:10px">Ninguém com função repetida.</div>')
     + `<table class="tbl"><tr><th>Local / missão</th><th>Militar(es)</th></tr>${f.map(x => `<tr${/banheiro/i.test(x.local) ? ' class="banh"' : ''}><td>${esc(x.local)}</td><td>${x.quem.map(nomeFax).join('') || '—'}</td></tr>`).join('')}</table>`
     + (c.plano && c.plano.guarita.length ? `<table class="tbl"><tr><th>Guarita 05h30–06h30</th></tr>${c.plano.guarita.map(n => `<tr><td>${esc(n)}</td></tr>`).join('')}</table>` : '') : '<p class="mut">Sem faxina para este curso.</p>';
