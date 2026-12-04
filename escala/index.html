@@ -235,7 +235,8 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 .sw{width:51px;height:31px;border-radius:31px;background:var(--fill);position:relative;flex:0 0 51px;transition:background .25s}
 .sw:after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 3px 1px rgba(0,0,0,.06);transition:transform .35s var(--mola)}
 .sw.on{background:#34c759}.sw.on:after{transform:translateX(20px)}
-.chips{display:flex;flex-wrap:wrap;gap:8px}#folha .chips .tag{width:auto;margin:0;font-size:14px;padding:8px 14px;border-radius:999px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+#folha .chips .tag.novo{background:none;border:1.5px dashed var(--acc);color:var(--acc)}#folha .chips .tag{width:auto;margin:0;font-size:14px;padding:8px 14px;border-radius:999px}
 #dica{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.25)}
 #dica .dbal{position:absolute;left:24px;right:24px;max-width:340px;margin:0 auto;background:#1c1c1e;color:#fff;border-radius:16px;padding:14px 16px;box-shadow:0 14px 40px rgba(0,0,0,.35);animation:materializar .45s var(--mola) both}
 #dica .dbal:before{content:"";position:absolute;left:46px;top:-8px;border:8px solid transparent;border-top:0;border-bottom-color:#1c1c1e}
@@ -331,6 +332,8 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
     <div class="lin"><button id="btnEf" class="link">Atualizar</button><button id="apagaEf" class="link">Apagar</button></div>
     <input type="file" id="arqEf" hidden>
   </div>
+  <div class="sech">Postos criados · <span id="cursoPostos">CFP</span></div>
+  <div class="caixa" id="postosCriados"></div>
   <div class="sech">Locais de faxina (<span id="faxN">0</span>)</div>
   <div class="caixa"><div id="faxLista"></div><button id="faxAdd" class="link" style="margin-top:4px">＋ Adicionar local</button></div>
   <div class="sech">Escala</div>
@@ -344,7 +347,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 7 (quadro de alterações)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 8 (criar posto)</div>
 </section>
 </main>
 
@@ -388,6 +391,11 @@ const POSTOS = {
 };
 // postos que só abrem quando você ativa no turno
 const POSTOS_EXTRA = ['Lavanderia','Bloco sala de aula'];
+// postos criados por você (ficam salvos no celular; começam fechados, como os opcionais)
+let CRIADOS = {CFP: [], CFO: []};
+try { const g = JSON.parse(localStorage.getItem('escala-postos') || '{}'); for (const k of ['CFP', 'CFO']) if (Array.isArray(g[k])) CRIADOS[k] = g[k]; } catch(e) {}
+for (const k of ['CFP', 'CFO']) CRIADOS[k].forEach(p => { if (!POSTOS[k].includes(p)) POSTOS[k].push(p); if (!POSTOS_EXTRA.includes(p)) POSTOS_EXTRA.push(p); });
+const salvarCriados = () => { try { localStorage.setItem('escala-postos', JSON.stringify(CRIADOS)); } catch(e) {} };
 const TURNOS = {
   semana: [
     {nome:'Almoço', a:12*60, b:13*60+30, so:'CFO'},   // almoço: só o plantão do CFO
@@ -564,6 +572,7 @@ function render(){
   let h = pl.cmt && pl.cmt.length ? `<p><b>Comandante:</b> ${pl.cmt.map(esc).join(', ')}</p>` : '';
   const av = [];
   R.turnos.forEach(T => {
+    if (T.t.so && T.t.so !== S.curso) return;   // turno de outro curso (ex.: almoço do CFO) não aparece
     h += `<h3>${T.t.nome} · ${hm(T.t.a)} – ${hm(T.t.b)}</h3>`;
     if (!T.postos.length) { h += `<p class="mut">Sem postos abertos.</p>`; return; }
     if (T.slots.length < T.postos.length) { // menos horários que postos: postos nas linhas (mais vertical)
@@ -672,6 +681,19 @@ document.addEventListener('click', e => {
   else if (t.dataset.resp) { alterna(c.resp, d(t.dataset.resp)); atualizar(true); }
   else if (t.dataset.cmt) { alterna(c.cmt, d(t.dataset.cmt)); atualizar(true); }
   else if (t.dataset.g) { alterna(c.fixG, d(t.dataset.g)); atualizar(true); }
+  else if (t.dataset.novoposto !== undefined) {
+    const nome = (prompt(`Nome do novo posto (${S.curso}):`) || '').replace(/[|]/g, ' ').replace(/\s+/g, ' ').trim(); if (!nome) return;
+    if (!POSTOS[S.curso].some(p => p.toLowerCase() === nome.toLowerCase())) { POSTOS[S.curso].push(nome); POSTOS_EXTRA.push(nome); CRIADOS[S.curso].push(nome); salvarCriados(); }
+    const ti = +t.dataset.novoposto, real = POSTOS[S.curso].find(p => p.toLowerCase() === nome.toLowerCase()), arr = c.pt[tipo()][ti];
+    if (!arr.includes(real)) c.pt[tipo()][ti] = POSTOS[S.curso].filter(x => arr.includes(x) || x === real);
+    vibrar(10); $('imgBox').innerHTML = ''; atualizar(false);
+  }
+  else if (t.dataset.apagaposto) { const p = decodeURIComponent(t.dataset.apagaposto);
+    if (!confirm(`Apagar o posto "${p}" do ${S.curso}?`)) return;
+    CRIADOS[S.curso] = CRIADOS[S.curso].filter(x => x !== p); POSTOS[S.curso].splice(POSTOS[S.curso].indexOf(p), 1); salvarCriados();
+    for (const tp of ['semana', 'fds']) c.pt[tp] = c.pt[tp].map(a => a.filter(x => x !== p));
+    atualizar(false);
+  }
   else if (t.dataset.tp) {
     const [ti, p] = t.dataset.tp.split('|'), arr = c.pt[tipo()][+ti];
     c.pt[tipo()][+ti] = POSTOS[S.curso].filter(x => x === p ? !arr.includes(p) : arr.includes(x));
@@ -1530,7 +1552,13 @@ document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => irAba
 const abrirPg = id => { $(id).hidden = false; document.body.style.overflow = 'hidden'; };
 const fecharPg = id => { $(id).hidden = true; document.body.style.overflow = ''; };
 // ---- telas que dependem dos dados ----
+function renderCriados(){
+  $('cursoPostos').textContent = S.curso;
+  $('postosCriados').innerHTML = CRIADOS[S.curso].length ? CRIADOS[S.curso].map(p => `<div class="lin"><span>${esc(p)}</span><button class="link" data-apagaposto="${encodeURIComponent(p)}">Apagar</button></div>`).join('')
+    : '<div class="lin"><span class="mut">Nenhum. Crie um posto na folha do turno (aba Escala → toque no turno).</span></div>';
+}
 function uiPos(){
+  renderCriados();
   const c = cur(), todos = lerNomes(c.nomes), naEscala = todos.filter(n => !c.cmt.has(n) && !c.resp.has(n) && (c.usaSob || !c.sob.has(n)) && !c.gost.has(n));
   const qt = k => lerNomes(S.C[k].nomes, k).length;
   $('tab-CFP').innerHTML = `CFP <em>${qt('CFP') || ''}</em>`; $('tab-CFO').innerHTML = `CFO <em>${qt('CFO') || ''}</em>`;
@@ -1583,7 +1611,7 @@ function folhaTurno(ti){
       <div class="ops"><div class="op"><span class="t"><b>Início</b></span><input type="time" step="300" data-hi="${ti}" value="${hhmm(t.a)}"></div>
       <div class="op"><span class="t"><b>Término</b></span><input type="time" step="300" data-hf="${ti}" value="${hhmm(t.b)}"></div></div>
       <div class="sub" style="margin:14px 2px 8px">Postos abertos neste turno (toque para abrir ou fechar)</div>
-      <div class="chips">${d.map(p => `<button class="tag${ab.includes(p) ? ' on' : ''}" data-tp="${ti}|${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <div class="chips">${d.map(p => `<button class="tag${ab.includes(p) ? ' on' : ''}" data-tp="${ti}|${esc(p)}">${esc(p)}</button>`).join('')}<button class="tag novo" data-novoposto="${ti}">＋ Criar posto</button></div>
       <button class="pri" data-acao="fechar" style="width:100%;margin-top:16px">Pronto</button>`; };
 }
 const folhaNovo = () => `<div class="arrasta"><h3>Começar um novo serviço?</h3></div><p class="sub" style="font-size:15px;margin:4px 0 16px">Os nomes e as marcações do CFP e do CFO serão apagados. O efetivo, os telefones e os locais de faxina continuam salvos.</p>
