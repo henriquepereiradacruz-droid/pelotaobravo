@@ -347,7 +347,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 8 (criar posto)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 9 (faxina fixa)</div>
 </section>
 </main>
 
@@ -361,7 +361,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 <!-- páginas de tela cheia -->
 <div id="pgEscala" class="pagina" hidden>
   <div class="vbarra"><button class="link" data-fechar="pgEscala">‹ Voltar</button><b>Escala montada</b><span style="width:60px"></span></div>
-  <div class="vconteudo"><p class="mut" style="margin:0 0 8px">Toque em dois nomes para trocá-los de lugar.</p><div id="avisos" class="avisos"></div><div id="resultado" class="scroll"></div></div>
+  <div class="vconteudo"><p class="mut" style="margin:0 0 8px">Turnos: toque em dois nomes para trocar os horários (a faxina não muda).</p><div id="avisos" class="avisos"></div><div id="resultado" class="scroll"></div></div>
 </div>
 <div id="pgFaxina" class="pagina" hidden>
   <div class="vbarra"><button class="link" data-fechar="pgFaxina">‹ Voltar</button><b>Faxina e missões</b><span style="width:60px"></span></div>
@@ -565,10 +565,11 @@ function render(){
   const c = cur(), pl = c.plano, out = $('resultado');
   if (!pl) { $('resCard').hidden = true; return; }
   $('resCard').hidden = false;
-  const R = calcular(pl), fax = faxina(pl, R.min);
+  // a faxina é distribuída uma vez só (banheiros para quem tem menos tempo); depois fica fixa e as trocas manuais não mexem nos turnos
+  const R = calcular(pl), fax = pl.fax || (pl.fax = faxina(pl, R.min));
   // na tela mostra só o nome de guerra (a graduação já é a do curso); a imagem leva o nome completo
   const curto = n => n.replace(/^(Al\s+Sd|Al\s+Of|Cad|Sd)\s+/i, '');
-  const nmBtn = n => n ? `<button class="nm${S.sel===n?' sel':''}${c.ae.has(n)?' ae':''}" data-n="${encodeURIComponent(n)}" title="${esc(n)}">${esc(curto(n))}</button>` : '<span class="mut">—</span>';
+  const nmBtn = (n, fx = '') => n ? `<button class="nm${S.sel && S.sel.n === n && S.sel.fx === fx ? ' sel' : ''}${c.ae.has(n)?' ae':''}" data-n="${encodeURIComponent(n)}"${fx ? ` data-fx="${fx}"` : ''} title="${esc(n)}">${esc(curto(n))}</button>` : '<span class="mut">—</span>';
   let h = pl.cmt && pl.cmt.length ? `<p><b>Comandante:</b> ${pl.cmt.map(esc).join(', ')}</p>` : '';
   const av = [];
   R.turnos.forEach(T => {
@@ -592,7 +593,7 @@ function render(){
   // quem aparece em mais de uma função da faxina ganha o selo "2×" (para conferir se não está sobrecarregado)
   const vezes = {}; faxL.forEach(f => f.quem.forEach(n => vezes[n] = (vezes[n] || 0) + 1));
   const repet = n => vezes[n] > 1 ? `<span class="rep">${vezes[n]}×</span>` : '';
-  if (faxL.length) h += `<table class="tbl"><tr><th>Faxina / missão</th><th>Militar(es)</th></tr>${faxL.map(f=>`<tr><td>${esc(f.local)}</td><td>${f.quem.map(n => nmBtn(n) + repet(n)).join('')}</td></tr>`).join('')}</table>`;
+  if (faxL.length) h += `<p class="mut" style="margin:14px 0 4px">Faxina: toque num nome e depois em outro (da faxina ou da escala) para trocar só a faxina.</p><table class="tbl"><tr><th>Faxina / missão</th><th>Militar(es)</th></tr>${fax.map((f, i) => (f.quem.length || !f.extra) ? `<tr><td>${esc(f.local)}</td><td>${f.quem.map((n, j) => nmBtn(n, i + '|' + j) + repet(n)).join('')}</td></tr>` : '').join('')}</table>`;
   h += `<details><summary>Tempo no posto por militar</summary><table class="tbl"><tr><th>Militar</th><th>Total</th></tr>${pl.ordem.map(n => `<tr><td>${esc(n)}</td><td>${dur(R.min[n]||0)}</td></tr>`).join('')}</table></details>`;
   out.innerHTML = h;
   const semPosto = pl.ordem.filter(n => !R.min[n]);
@@ -639,6 +640,7 @@ function atualizar(regerar){
   c.plano.cmt = todos.filter(n => c.cmt.has(n));
   render();
 }
+const refazFaxina = () => { const c = cur(); if (c.plano) delete c.plano.fax; };
 function renderFax(){
   const c = cur(); $('faxN').textContent = c.fax.length;
   if (document.activeElement && document.activeElement.dataset && document.activeElement.dataset.fl !== undefined) return;
@@ -654,6 +656,13 @@ function zerarServico(){
   S.curso = 'CFP'; $('tab-CFP').classList.add('on'); $('tab-CFO').classList.remove('on');
   $('nomes').value = ''; $('imgBox').innerHTML = ''; $('minDur').value = 15;
   atualizar(true);
+}
+// troca só na faxina: duas vagas da faxina trocam entre si; vaga + militar da escala = ele assume aquela faxina
+function trocarFaxina(a, b){
+  const fax = cur().plano && cur().plano.fax; if (!fax) return;
+  const vaga = v => { const [i, j] = v.fx.split('|').map(Number); return {i, j}; };
+  if (a.fx && b.fx) { const A = vaga(a), B = vaga(b); fax[A.i].quem[A.j] = b.n; fax[B.i].quem[B.j] = a.n; }
+  else { const V = vaga(a.fx ? a : b), quem = a.fx ? b.n : a.n; if (!fax[V.i].quem.includes(quem)) fax[V.i].quem[V.j] = quem; }
 }
 function trocar(a, b){
   const pl = cur().plano, f = n => n === a ? b : n === b ? a : n;
@@ -703,8 +712,8 @@ document.addEventListener('click', e => {
     const nome = q('data-cadn').value.trim().replace(/\s+/g, ' ');
     if (!nome) { q('data-cadn').focus(); return; }
     CAD[n] = {gf: q('data-cadg').value, n: nome}; salvarCad(); vibrar(10); t.blur(); renderRel(); }
-  else if (t.dataset.fq) { const [i, d2] = t.dataset.fq.split('|').map(Number); c.fax[i].q = Math.max(1, Math.min(6, c.fax[i].q + d2)); salvarPref(); renderFax(); render(); }
-  else if (t.dataset.fd) { c.fax.splice(+t.dataset.fd, 1); salvarPref(); renderFax(); render(); }
+  else if (t.dataset.fq) { const [i, d2] = t.dataset.fq.split('|').map(Number); c.fax[i].q = Math.max(1, Math.min(6, c.fax[i].q + d2)); refazFaxina(); salvarPref(); renderFax(); render(); }
+  else if (t.dataset.fd) { c.fax.splice(+t.dataset.fd, 1); refazFaxina(); salvarPref(); renderFax(); render(); }
   else if (t.id === 'faxAdd') { c.fax.push({l:'', q:1}); renderFax(); const ins = $('faxLista').querySelectorAll('input'); ins[ins.length-1].focus(); }
   else if (t.dataset.dl) baixar(+t.dataset.dl);
   else if (t.dataset.sh) compartilhar([+t.dataset.sh]);
@@ -715,8 +724,10 @@ document.addEventListener('click', e => {
   else if (t.id === 'btnEf') $('arqEf').click();
   else if (t.id === 'apagaEf') { if (confirm('Apagar o efetivo salvo neste celular?')) { EFETIVO = []; _idx = null; salvarEfetivo(); mostrarEfetivo(); } }
   else if (t.dataset.n) {
-    const n = d(t.dataset.n);
-    if (!S.sel) S.sel = n; else if (S.sel === n) S.sel = null; else { trocar(S.sel, n); S.sel = null; vibrar(10); }
+    const n = d(t.dataset.n), fx = t.dataset.fx || '';
+    if (!S.sel) S.sel = {n, fx};
+    else if (S.sel.n === n && S.sel.fx === fx) S.sel = null;
+    else { const a = S.sel; S.sel = null; if (!a.fx && !fx) trocar(a.n, n); else trocarFaxina(a, {n, fx}); vibrar(10); }
     $('imgBox').innerHTML = ''; render();
   }
 });
@@ -725,7 +736,7 @@ document.addEventListener('change', e => {
   if (t.id === 'usaSob') { c.usaSob = t.checked; atualizar(true); }
   else if (t.id === 'cfpS') { c.cfpServ = t.checked; atualizar(false); }
   else if (t.id === 'gGuar') { c.gGuar = Math.max(0, +t.value||0); atualizar(true); }
-  else if (t.id === 'gCafe') { c.gCafe = Math.max(0, +t.value||0); render(); }
+  else if (t.id === 'gCafe') { c.gCafe = Math.max(0, +t.value||0); refazFaxina(); render(); }
   else if (t.id === 'tipo') { atualizar(true); }
   else if (t.id === 'data') { tipoPelaData(); atualizar(true); }
   else if (t.dataset && t.dataset.vst !== undefined) { const k = +t.dataset.vst; S.relx.ver[k].st = t.value; salvarRelx(); t.blur(); renderVerif(); }
@@ -746,7 +757,7 @@ document.addEventListener('change', e => {
 });
 let tmr; $('nomes').addEventListener('input', () => { clearTimeout(tmr); tmr = setTimeout(() => { cur().nomes = $('nomes').value; atualizar(true); }, 300); });
 document.addEventListener('input', e => { const t = e.target;
-  if (t.dataset.fl !== undefined) { cur().fax[+t.dataset.fl].l = t.value; clearTimeout(tmr); tmr = setTimeout(() => { salvarPref(); render(); }, 400); }
+  if (t.dataset.fl !== undefined) { cur().fax[+t.dataset.fl].l = t.value; clearTimeout(tmr); tmr = setTimeout(() => { refazFaxina(); salvarPref(); render(); }, 400); }
   else if (t.id === 'grad') { cur().grad = t.value.trim(); }
 });
 $('tab-CFP').onclick = () => trocarCurso('CFP');
@@ -1257,7 +1268,7 @@ function dadosCurso(k){
   try { const c = cur(), todos = lerNomes(c.nomes, k), nomes = todos.filter(n => !c.cmt.has(n) && !c.resp.has(n) && (c.usaSob || !c.sob.has(n)) && !c.gost.has(n));
     if (!nomes.length) return {k, vazio: true, gost: todos.filter(n => c.gost.has(n))};
     if (!c.plano) c.plano = montar(nomes);
-    const R = calcular(c.plano), fax = faxina(c.plano, R.min).filter(f => f.quem.length || !f.extra);
+    const R = calcular(c.plano), fax = (c.plano.fax || (c.plano.fax = faxina(c.plano, R.min))).filter(f => f.quem.length || !f.extra);
     return {k, R, fax, plano: c.plano, gost: todos.filter(n => c.gost.has(n))};
   } finally { S.curso = prev; }
 }
