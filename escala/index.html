@@ -123,6 +123,10 @@ details[open] summary::after{transform:rotate(90deg)}
 .sticky{position:sticky;bottom:0;z-index:4;margin:8px -16px -14px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-radius:0 0 12px 12px;
   background:var(--bar);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),0 -10px 20px -14px rgba(0,0,0,.25)}
 .quieto tr,.quieto .pessoa{animation:none!important}
+.livreAviso{background:rgba(88,86,214,.12);color:#4b49c9;border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;font-weight:600}
+.nm.cel{border:1px dashed rgba(88,86,214,.45)}.nm.cel.livre{background:rgba(88,86,214,.14);color:#4b49c9;font-weight:700;border-style:solid}
+#escuro{z-index:28!important}#folha{z-index:29!important}
+#folha .op.marcado b{color:var(--acc)}#folha .op .ok{color:#34c759;font-weight:700}
 .rep{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:99px;background:rgba(255,149,0,.18);color:#c26a00;font-size:12px;font-weight:800;vertical-align:middle}
 .fxn{padding:3px 0}.fxn small{display:block;color:var(--mut);font-size:12px}
 .fxn.fxrep{color:#c26a00;font-weight:700}
@@ -342,12 +346,13 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
     <div class="lin"><span>Buscar café (06h)</span><input type="number" id="gCafe" min="0" max="6" class="num"></div>
     <div class="lin"><span>Tempo mínimo no posto (min)</span><input type="number" id="minDur" min="10" max="120" step="5" value="15" class="num"></div>
     <label class="chk lin"><input type="checkbox" id="rodar"><span>Trocar de posto a cada turno</span></label>
+    <label class="chk lin"><input type="checkbox" id="modoLivre" autocomplete="off"><span>Modo livre: escolher quem fica em cada horário, sem as regras</span></label>
     <div class="lin"><span>Graduação padrão</span><input id="grad" class="num" style="width:90px"></div>
   </div>
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 9 (faxina fixa)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 10 (modo livre)</div>
 </section>
 </main>
 
@@ -512,6 +517,8 @@ function calcular(pl){
     const slots = sl.map((s, i) => {
       const bloco = part.slice(i * P, i * P + P);
       const linha = postos.map((p, col) => { const j = rodar ? ((col - ti) % P + P) % P : col; return bloco[j] || null; });
+      // modo livre: o que você escolheu à mão para este horário e posto vale por cima da regra
+      if (pl.livre) postos.forEach((p, col) => { const ch = `${ti}|${i}|${p}`; if (ch in pl.livre) linha[col] = pl.livre[ch] || null; });
       linha.forEach(n => { if (n) min[n] += s[1] - s[0]; });
       return {ini: s[0], fim: s[1], linha};
     });
@@ -572,18 +579,23 @@ function render(){
   const nmBtn = (n, fx = '') => n ? `<button class="nm${S.sel && S.sel.n === n && S.sel.fx === fx ? ' sel' : ''}${c.ae.has(n)?' ae':''}" data-n="${encodeURIComponent(n)}"${fx ? ` data-fx="${fx}"` : ''} title="${esc(n)}">${esc(curto(n))}</button>` : '<span class="mut">—</span>';
   let h = pl.cmt && pl.cmt.length ? `<p><b>Comandante:</b> ${pl.cmt.map(esc).join(', ')}</p>` : '';
   const av = [];
-  R.turnos.forEach(T => {
+  if (S.livre) h += `<div class="livreAviso">Modo livre ligado: toque em qualquer horário para escolher quem fica, sem as regras.</div>`;
+  // célula de horário: no modo livre abre a escolha; fora dele troca como sempre
+  const celula = (n, ti, i, p) => { if (!S.livre) return nmBtn(n); const ch = `${ti}|${i}|${p}`, mexido = pl.livre && ch in pl.livre;
+    return `<button class="nm cel${mexido ? ' livre' : ''}" data-cel="${ti}|${i}|${encodeURIComponent(p)}">${n ? esc(curto(n)) : '—'}</button>`; };
+  R.turnos.forEach((T, ti) => {
     if (T.t.so && T.t.so !== S.curso) return;   // turno de outro curso (ex.: almoço do CFO) não aparece
     h += `<h3>${T.t.nome} · ${hm(T.t.a)} – ${hm(T.t.b)}</h3>`;
     if (!T.postos.length) { h += `<p class="mut">Sem postos abertos.</p>`; return; }
     if (T.slots.length < T.postos.length) { // menos horários que postos: postos nas linhas (mais vertical)
       h += `<table class="tbl"><tr><th>Posto</th>${T.slots.map(s => `<td class="h hh">${hm(s.ini)}–<wbr>${hm(s.fim)}</td>`).join('')}</tr>`;
-      T.postos.forEach((p, r) => h += `<tr><th>${esc(p)}</th>${T.slots.map(s => `<td>${nmBtn(s.linha[r])}</td>`).join('')}</tr>`);
+      T.postos.forEach((p, r) => h += `<tr><th>${esc(p)}</th>${T.slots.map((s, i) => `<td>${celula(s.linha[r], ti, i, p)}</td>`).join('')}</tr>`);
     } else {
       h += `<table class="tbl"><tr><th>Horário</th>${T.postos.map(p=>`<th>${esc(p)}</th>`).join('')}</tr>`;
-      T.slots.forEach((s, i) => h += `<tr><td class="h">${i+1}º · ${hm(s.ini)}–${hm(s.fim)}</td>${s.linha.map(n => `<td>${nmBtn(n)}</td>`).join('')}</tr>`);
+      T.slots.forEach((s, i) => h += `<tr><td class="h">${i+1}º · ${hm(s.ini)}–${hm(s.fim)}</td>${s.linha.map((n, col) => `<td>${celula(n, ti, i, T.postos[col])}</td>`).join('')}</tr>`);
     }
     h += '</table>';
+    T.slots.forEach(sl => { const visto = {}; sl.linha.forEach(n => { if (!n) return; if (visto[n]) av.push(`${n} está em dois postos no mesmo horário (${T.t.nome} ${hm(sl.ini)}).`); visto[n] = 1; }); });
     if (T.slots[0]) T.slots[0].linha.forEach(n => { if (n && c.ae.has(n)) av.push(`${n} está de aula externa e ficou no 1º horário (${T.t.nome}).`); });
     if (T.fora.length) h += `<p class="mut">Sem posto neste turno: ${T.fora.map(nmBtn).join(' ')}</p>`;
     if (T.falta) av.push(`${T.t.nome}: faltam ${T.falta} militar(es) para cobrir os postos com no máximo 2h. Feche um posto neste turno.`);
@@ -741,6 +753,7 @@ document.addEventListener('change', e => {
   else if (t.id === 'data') { tipoPelaData(); atualizar(true); }
   else if (t.dataset && t.dataset.vst !== undefined) { const k = +t.dataset.vst; S.relx.ver[k].st = t.value; salvarRelx(); t.blur(); renderVerif(); }
   else if (t.dataset && t.dataset.vfrac !== undefined) { S.relx.ver[+t.dataset.vfrac].frac = t.value; salvarRelx(); }
+  else if (t.id === 'modoLivre') { S.livre = t.checked; S.sel = null; render(); }
   else if (t.id === 'minDur') { atualizar(false); }
   else if (t.id === 'grad') { cur().grad = t.value.trim(); atualizar(true); }
   else if (t.dataset.hi !== undefined || t.dataset.hf !== undefined) {
@@ -1616,6 +1629,16 @@ function folhaPessoa(n){
       <button class="op perigoLink" data-remover="${encodeURIComponent(n)}">Remover da escala</button>`; };
 }
 let TURNO_INFO = {};
+function folhaCelula(ch){
+  return () => { const [ti, i, p] = ch.split('|'), pl = cur().plano, T = S.R && S.R.turnos[+ti], sl = T && T.slots[+i]; if (!pl || !sl) return '';
+    const atual = sl.linha[T.postos.indexOf(p)] || '', todos = lerNomes(cur().nomes), fora = todos.filter(n => !pl.ordem.includes(n));
+    const op2 = n => `<button class="op${n === atual ? ' marcado' : ''}" data-pick="${encodeURIComponent(n)}" data-ch="${encodeURIComponent(ch)}"><span class="t"><b>${esc(n)}</b></span>${n === atual ? '<span class="ok">✓</span>' : ''}</button>`;
+    return `<div class="arrasta"><h3>${esc(p)}</h3><div class="sub">${T.t.nome} · ${hm(sl.ini)}–${hm(sl.fim)}</div></div>
+      <div class="ops">${pl.ordem.map(op2).join('')}</div>
+      ${fora.length ? `<div class="sub" style="margin:14px 2px 6px">Fora da escala</div><div class="ops">${fora.map(op2).join('')}</div>` : ''}
+      <div class="ops" style="margin-top:14px"><button class="op" data-pick="" data-ch="${encodeURIComponent(ch)}"><span class="t"><b>Deixar vago</b></span></button>
+      ${pl.livre && ch in pl.livre ? `<button class="op" data-pickauto="${encodeURIComponent(ch)}"><span class="t"><b style="color:var(--acc)">Voltar ao automático</b></span></button>` : ''}</div>`; };
+}
 function folhaTurno(ti){
   return () => { const t = turnos()[ti]; if (!t) return ''; const ab = postosTurno(ti), d = t.so ? POSTOS[S.curso] : disponiveis();
     return `<div class="arrasta"><h3>${t.nome}</h3><div class="sub">${esc(TURNO_INFO[ti] || '')}</div></div>
@@ -1635,6 +1658,9 @@ document.addEventListener('click', e => {
   else if (t.dataset.remover) { const n = decodeURIComponent(t.dataset.remover), c = cur();
     c.nomes = lerNomes(c.nomes).filter(x => x !== n).join('\n'); $('nomes').value = c.nomes; Folha.fechar(); atualizar(true); }
   else if (t.dataset.acao === 'fechar') Folha.fechar();
+  else if (t.dataset.cel) { const [ti, i, p] = t.dataset.cel.split('|'); Folha.abrir(folhaCelula(`${ti}|${i}|${decodeURIComponent(p)}`)); }
+  else if (t.dataset.pick !== undefined && t.dataset.ch) { const pl = cur().plano; pl.livre = pl.livre || {}; pl.livre[decodeURIComponent(t.dataset.ch)] = decodeURIComponent(t.dataset.pick); vibrar(10); Folha.fechar(); render(); }
+  else if (t.dataset.pickauto) { const pl = cur().plano; if (pl.livre) delete pl.livre[decodeURIComponent(t.dataset.pickauto)]; Folha.fechar(); render(); }
   else if (t.dataset.acao === 'sortear') { Folha.fechar(); atualizar(true); vibrar(12); }
   else if (t.dataset.acao === 'zerar') { vibrar(15); Folha.fechar(); zerarServico(); $('textoBox').hidden = true; irAba('mil'); }
   else if (t.dataset.fechar) fecharPg(t.dataset.fechar);
@@ -1696,6 +1722,7 @@ const _render = render; render = function(){ _render(); uiPos(); salvarServico()
 (function(){
   const hoje = new Date(); $('data').value = new Date(hoje - hoje.getTimezoneOffset()*6e4).toISOString().slice(0,10);
   tipoPelaData(); lerPref(); lerEfetivo(); mostrarEfetivo(); if (!lerLink()) { const tinha = lerServico(); atualizar(!tinha); }
+  S.livre = false; $('modoLivre').checked = false;   // modo livre sempre começa desligado
   irAba('mil'); setTimeout(() => dica('ler'), 600);
   window.addEventListener('hashchange', lerLink);
 })();
