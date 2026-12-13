@@ -352,7 +352,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 10 (modo livre)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 11 (modo livre com quem está sem posto)</div>
 </section>
 </main>
 
@@ -597,7 +597,10 @@ function render(){
     h += '</table>';
     T.slots.forEach(sl => { const visto = {}; sl.linha.forEach(n => { if (!n) return; if (visto[n]) av.push(`${n} está em dois postos no mesmo horário (${T.t.nome} ${hm(sl.ini)}).`); visto[n] = 1; }); });
     if (T.slots[0]) T.slots[0].linha.forEach(n => { if (n && c.ae.has(n)) av.push(`${n} está de aula externa e ficou no 1º horário (${T.t.nome}).`); });
-    if (T.fora.length) h += `<p class="mut">Sem posto neste turno: ${T.fora.map(nmBtn).join(' ')}</p>`;
+    // quem está de serviço neste turno e não ficou em nenhum horário (já considerando as escolhas livres)
+    const G = new Set(pl.guarita), noTurno = new Set(T.slots.flatMap(sl => sl.linha).filter(Boolean));
+    const semPosto = pl.ordem.filter(n => !(T.t.madr && G.has(n)) && !noTurno.has(n));
+    if (semPosto.length) h += `<p class="mut">Sem posto neste turno: ${semPosto.map(n => S.livre ? `<button class="nm cel" data-fora="${ti}|${encodeURIComponent(n)}">${esc(curto(n))}</button>` : nmBtn(n)).join(' ')}</p>`;
     if (T.falta) av.push(`${T.t.nome}: faltam ${T.falta} militar(es) para cobrir os postos com no máximo 2h. Feche um posto neste turno.`);
   });
   if (pl.guarita.length) h += `<table class="tbl"><tr><th>Guarita 05h30–06h30</th></tr>${pl.guarita.map(n => `<tr><td>${nmBtn(n)}</td></tr>`).join('')}</table>`;
@@ -1629,6 +1632,14 @@ function folhaPessoa(n){
       <button class="op perigoLink" data-remover="${encodeURIComponent(n)}">Remover da escala</button>`; };
 }
 let TURNO_INFO = {};
+// modo livre: colocar quem está sem posto em algum horário deste turno
+function folhaFora(ti, n){
+  return () => { const T = S.R && S.R.turnos[ti]; if (!T) return '';
+    const op3 = (sl, i, p, j) => { const atual = sl.linha[j], ch = `${ti}|${i}|${p}`;
+      return `<button class="op" data-pick="${encodeURIComponent(n)}" data-ch="${encodeURIComponent(ch)}"><span class="t"><b>${hm(sl.ini)}–${hm(sl.fim)} · ${esc(p)}</b><span>${atual ? 'Hoje: ' + esc(atual) : 'Vago'}</span></span></button>`; };
+    return `<div class="arrasta"><h3>Colocar ${esc(n)}</h3><div class="sub">${T.t.nome} · escolha o horário e o posto. Quem estiver lá fica sem posto neste turno.</div></div>
+      <div class="ops">${T.slots.flatMap((sl, i) => T.postos.map((p, j) => op3(sl, i, p, j))).join('')}</div>`; };
+}
 function folhaCelula(ch){
   return () => { const [ti, i, p] = ch.split('|'), pl = cur().plano, T = S.R && S.R.turnos[+ti], sl = T && T.slots[+i]; if (!pl || !sl) return '';
     const atual = sl.linha[T.postos.indexOf(p)] || '', todos = lerNomes(cur().nomes), fora = todos.filter(n => !pl.ordem.includes(n));
@@ -1658,6 +1669,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.remover) { const n = decodeURIComponent(t.dataset.remover), c = cur();
     c.nomes = lerNomes(c.nomes).filter(x => x !== n).join('\n'); $('nomes').value = c.nomes; Folha.fechar(); atualizar(true); }
   else if (t.dataset.acao === 'fechar') Folha.fechar();
+  else if (t.dataset.fora) { const [ti, n] = t.dataset.fora.split('|'); Folha.abrir(folhaFora(+ti, decodeURIComponent(n))); }
   else if (t.dataset.cel) { const [ti, i, p] = t.dataset.cel.split('|'); Folha.abrir(folhaCelula(`${ti}|${i}|${decodeURIComponent(p)}`)); }
   else if (t.dataset.pick !== undefined && t.dataset.ch) { const pl = cur().plano; pl.livre = pl.livre || {}; pl.livre[decodeURIComponent(t.dataset.ch)] = decodeURIComponent(t.dataset.pick); vibrar(10); Folha.fechar(); render(); }
   else if (t.dataset.pickauto) { const pl = cur().plano; if (pl.livre) delete pl.livre[decodeURIComponent(t.dataset.pickauto)]; Folha.fechar(); render(); }
