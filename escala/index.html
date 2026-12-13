@@ -123,6 +123,11 @@ details[open] summary::after{transform:rotate(90deg)}
 .sticky{position:sticky;bottom:0;z-index:4;margin:8px -16px -14px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-radius:0 0 12px 12px;
   background:var(--bar);-webkit-backdrop-filter:saturate(1.8) blur(20px);backdrop-filter:saturate(1.8) blur(20px);box-shadow:inset 0 .5px 0 rgba(255,255,255,.35),0 -10px 20px -14px rgba(0,0,0,.25)}
 .quieto tr,.quieto .pessoa{animation:none!important}
+.quebras{background:var(--warn-bg);border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px}
+.quebras>b{display:block;color:var(--warn);margin-bottom:6px}
+.quebras .qm{padding:6px 0;border-top:.5px solid var(--line)}.quebras .qm span{font-weight:700}
+.quebras ul{margin:4px 0 0;padding-left:18px}.quebras li{margin:2px 0}
+.nm.quebra::after{content:" ⚠";color:#ff9500}
 .livreAviso{background:rgba(88,86,214,.12);color:#4b49c9;border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;font-weight:600}
 .nm.cel{border:1px dashed rgba(88,86,214,.45)}.nm.cel.livre{background:rgba(88,86,214,.14);color:#4b49c9;font-weight:700;border-style:solid}
 #escuro{z-index:28!important}#folha{z-index:29!important}
@@ -352,7 +357,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 11 (modo livre com quem está sem posto)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 12 (regras quebradas por militar)</div>
 </section>
 </main>
 
@@ -429,7 +434,7 @@ function novoCurso(c){
           pt:{semana:TURNOS.semana.map(t => t.so ? ['Alpendre'] : POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p))), fds:TURNOS.fds.map(() => POSTOS[c].filter(p => !POSTOS_EXTRA.includes(p)))},
           gGuar:c==='CFP'?2:0, gCafe:c==='CFP'?2:0, plano:null, fax:FAXINA[c].map(l => ({l, q:qtdPadrao(l)})), grad:c==='CFO'?'Cad':'Sd'};
 }
-const S = {curso:'CFP', C:{CFP:novoCurso('CFP'), CFO:novoCurso('CFO')}, sel:null, hor:{}, rel:{ofDia:'', adj:''}};
+const S = {curso:'CFP', C:{CFP:novoCurso('CFP'), CFO:novoCurso('CFO')}, sel:null, hor:{}, rel:{ofDia:'', adj:''}, quebras:{}};
 // horários de início/término de cada turno (valem para CFP e CFO)
 function turnos(){
   const tp = tipo(); return TURNOS[tp].map((t, ti) => { const h = (S.hor[tp] || {})[ti]; return h ? {...t, a:h.a, b:h.b} : t; });
@@ -519,7 +524,7 @@ function calcular(pl){
       const linha = postos.map((p, col) => { const j = rodar ? ((col - ti) % P + P) % P : col; return bloco[j] || null; });
       // modo livre: o que você escolheu à mão para este horário e posto vale por cima da regra
       if (pl.livre) postos.forEach((p, col) => { const ch = `${ti}|${i}|${p}`; if (ch in pl.livre) linha[col] = pl.livre[ch] || null; });
-      linha.forEach(n => { if (n) min[n] += s[1] - s[0]; });
+      linha.forEach(n => { if (n) min[n] = (min[n] || 0) + s[1] - s[0]; });
       return {ini: s[0], fim: s[1], linha};
     });
     res.push({t, postos, slots, fora, falta: k.falta});
@@ -574,15 +579,16 @@ function render(){
   $('resCard').hidden = false;
   // a faxina é distribuída uma vez só (banheiros para quem tem menos tempo); depois fica fixa e as trocas manuais não mexem nos turnos
   const R = calcular(pl), fax = pl.fax || (pl.fax = faxina(pl, R.min));
+  S.quebras = regrasQuebradas(pl, R);
   // na tela mostra só o nome de guerra (a graduação já é a do curso); a imagem leva o nome completo
   const curto = n => n.replace(/^(Al\s+Sd|Al\s+Of|Cad|Sd)\s+/i, '');
-  const nmBtn = (n, fx = '') => n ? `<button class="nm${S.sel && S.sel.n === n && S.sel.fx === fx ? ' sel' : ''}${c.ae.has(n)?' ae':''}" data-n="${encodeURIComponent(n)}"${fx ? ` data-fx="${fx}"` : ''} title="${esc(n)}">${esc(curto(n))}</button>` : '<span class="mut">—</span>';
+  const nmBtn = (n, fx = '') => n ? `<button class="nm${S.sel && S.sel.n === n && S.sel.fx === fx ? ' sel' : ''}${c.ae.has(n)?' ae':''}${!fx && S.quebras[n] ? ' quebra' : ''}" data-n="${encodeURIComponent(n)}"${fx ? ` data-fx="${fx}"` : ''} title="${esc(n)}">${esc(curto(n))}</button>` : '<span class="mut">—</span>';
   let h = pl.cmt && pl.cmt.length ? `<p><b>Comandante:</b> ${pl.cmt.map(esc).join(', ')}</p>` : '';
   const av = [];
   if (S.livre) h += `<div class="livreAviso">Modo livre ligado: toque em qualquer horário para escolher quem fica, sem as regras.</div>`;
   // célula de horário: no modo livre abre a escolha; fora dele troca como sempre
   const celula = (n, ti, i, p) => { if (!S.livre) return nmBtn(n); const ch = `${ti}|${i}|${p}`, mexido = pl.livre && ch in pl.livre;
-    return `<button class="nm cel${mexido ? ' livre' : ''}" data-cel="${ti}|${i}|${encodeURIComponent(p)}">${n ? esc(curto(n)) : '—'}</button>`; };
+    return `<button class="nm cel${mexido ? ' livre' : ''}${n && S.quebras[n] ? ' quebra' : ''}" data-cel="${ti}|${i}|${encodeURIComponent(p)}">${n ? esc(curto(n)) : '—'}</button>`; };
   R.turnos.forEach((T, ti) => {
     if (T.t.so && T.t.so !== S.curso) return;   // turno de outro curso (ex.: almoço do CFO) não aparece
     h += `<h3>${T.t.nome} · ${hm(T.t.a)} – ${hm(T.t.b)}</h3>`;
@@ -595,7 +601,6 @@ function render(){
       T.slots.forEach((s, i) => h += `<tr><td class="h">${i+1}º · ${hm(s.ini)}–${hm(s.fim)}</td>${s.linha.map((n, col) => `<td>${celula(n, ti, i, T.postos[col])}</td>`).join('')}</tr>`);
     }
     h += '</table>';
-    T.slots.forEach(sl => { const visto = {}; sl.linha.forEach(n => { if (!n) return; if (visto[n]) av.push(`${n} está em dois postos no mesmo horário (${T.t.nome} ${hm(sl.ini)}).`); visto[n] = 1; }); });
     if (T.slots[0]) T.slots[0].linha.forEach(n => { if (n && c.ae.has(n)) av.push(`${n} está de aula externa e ficou no 1º horário (${T.t.nome}).`); });
     // quem está de serviço neste turno e não ficou em nenhum horário (já considerando as escolhas livres)
     const G = new Set(pl.guarita), noTurno = new Set(T.slots.flatMap(sl => sl.linha).filter(Boolean));
@@ -613,7 +618,10 @@ function render(){
   out.innerHTML = h;
   const semPosto = pl.ordem.filter(n => !R.min[n]);
   if (semPosto.length) av.push(`Sem nenhum posto no dia: ${semPosto.join(', ')}.`);
-  S.av = av; $('avisos').innerHTML = av.length ? av.map(a=>`<div class="av-warn">⚠ ${esc(a)}</div>`).join('') : `<div class="av-ok">✔ Todas as regras atendidas.</div>`;
+  const nq = Object.keys(S.quebras);
+  const blocoQ = nq.length ? `<div class="quebras"><b>Regras quebradas pelas suas mudanças</b>${nq.map(n => `<div class="qm"><span>${esc(n)}</span><ul>${S.quebras[n].map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>` : '';
+  if (nq.length) av.unshift(`${nq.length} militar(es) com regras quebradas pelas suas mudanças`);
+  S.av = av; $('avisos').innerHTML = blocoQ + (av.length ? av.map(a=>`<div class="av-warn">⚠ ${esc(a)}</div>`).join('') : `<div class="av-ok">✔ Todas as regras atendidas.</div>`);
   S.R = R; S.fax = faxL;
 }
 function cfgTurnos(nomes){
@@ -673,6 +681,37 @@ function zerarServico(){
   atualizar(true);
 }
 // troca só na faxina: duas vagas da faxina trocam entre si; vaga + militar da escala = ele assume aquela faxina
+// compara a escala com as suas mudanças (modo livre) com a escala que as regras montariam
+function regrasQuebradas(pl, R){
+  if (!pl.livre || !Object.keys(pl.livre).length) return {};
+  const c = cur(), R0 = calcular({...pl, livre: null}), G = new Set(pl.guarita), out = {};
+  const ocorr = (RR, n) => RR.turnos.map(T => { const o = []; T.slots.forEach((s, i) => s.linha.forEach((x, col) => { if (x === n) o.push({i, col, s}); })); return o; });
+  const pessoas = new Set([...pl.ordem, ...R.turnos.flatMap(T => T.slots.flatMap(s => s.linha)).filter(Boolean)]);
+  pessoas.forEach(n => {
+    const q = [], A = ocorr(R, n), B = ocorr(R0, n);
+    R.turnos.forEach((T, ti) => {
+      if (!T.slots.length || (T.t.so && T.t.so !== S.curso)) return;
+      const a = A[ti], idx = a.map(o => o.i), nome = T.t.nome;
+      if (idx.some((v, k) => idx.indexOf(v) !== k)) q.push(`Em dois postos no mesmo horário (${nome})`);
+      const unicos = [...new Set(idx)].sort((x, y) => x - y);
+      if (unicos.length > 1) q.push(`Pegou ${unicos.length} horários na ${nome}`);
+      let seguido = 0; unicos.forEach((v, k) => { const s = T.slots[v]; seguido = (k && v === unicos[k - 1] + 1) ? seguido + (s.fim - s.ini) : (s.fim - s.ini); if (seguido > MAX_MIN) q.push(`Mais de 2h seguidas no posto (${nome})`); });
+      if (!a.length && B[ti].length) q.push(`Ficou sem posto na ${nome}`);
+      if (a.some(o => o.i === 0) && c.ae.has(n) && !B[ti].some(o => o.i === 0)) q.push(`Aula externa no 1º horário (${nome})`);
+      if (T.t.madr && G.has(n) && a.length) q.push('Faz guarita e tirou madrugada');
+    });
+    // mesma posição em todos os turnos
+    const pos = R => R.turnos.map((T, ti) => (T.t.so || !T.slots.length) ? null : (ocorr(R, n)[ti][0] || {}).i).filter(v => v !== undefined && v !== null);
+    const pa = pos(R), pb = pos(R0);
+    if (pb.length && new Set(pb).size === 1 && pa.length && new Set(pa).size > 1)
+      q.push('Horário em posição diferente entre os turnos (' + R.turnos.filter(T => !T.t.so && T.slots.length).map((T, k) => { const o = ocorr(R, n)[R.turnos.indexOf(T)][0]; return `${T.t.nome} ${o ? (o.i + 1) + 'º' : '—'}`; }).join(', ') + ')');
+    if (!pl.ordem.includes(n)) q.push('Não estava na escala (sobreaviso, GOST ou fora) e foi colocado num posto');
+    const ma = R.min[n] || 0, mb = R0.min[n] || 0;
+    if (Math.abs(ma - mb) >= 10 && pl.ordem.includes(n)) q.push(`Ficou com ${dur(ma)} de posto (pela regra seria ${dur(mb)})`);
+    const unic = [...new Set(q)]; if (unic.length) out[n] = unic;
+  });
+  return out;
+}
 function trocarFaxina(a, b){
   const fax = cur().plano && cur().plano.fax; if (!fax) return;
   const vaga = v => { const [i, j] = v.fx.split('|').map(Number); return {i, j}; };
