@@ -360,7 +360,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 13 (telefones em Ajustes)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 14 (vestiários)</div>
 </section>
 </main>
 
@@ -429,7 +429,7 @@ const TURNOS = {
 };
 const MAX_MIN = 120; // máximo 2h no posto
 const FAXINA = {
-  CFP: ['Coordenação CFP','Pátio','Corredor sala de aula','Banheiro Masculino sala de aula','Banheiro Feminino sala de aula','Banheiro Masculino auditório','Banheiro Feminino auditório','Hall de Entrada','Alojamento Praças','Alojamento Oficiais','Lavanderia'],
+  CFP: ['Coordenação CFP','Pátio','Corredor sala de aula','Banheiro Masculino sala de aula','Banheiro Feminino sala de aula','Banheiro Masculino auditório','Banheiro Feminino auditório','Hall de Entrada','Vestiário Praça','Vestiário Oficial','Lavanderia'],
   CFO: ['Coordenação CFO','Corredor e copa sala de aula','Banheiro Masculino sala de aula','Banheiro Feminino sala de aula','Banheiro Feminino bloco alojamento','Banheiro 3','Banheiro 4','Banheiro 5','Copa alojamento']
 };
 // banheiro masculino e pátio precisam de no mínimo 2; feminino e demais, 1
@@ -832,7 +832,8 @@ $('gerar').onclick = gerarImagem;
 
 function salvarPref(){ try { localStorage.setItem('escala-pref2', JSON.stringify({fax:{CFP:S.C.CFP.fax, CFO:S.C.CFO.fax}, hor:S.hor, vt: 3})); } catch(e){} }
 function lerPref(){ try { const p = JSON.parse(localStorage.getItem('escala-pref2')||'{}');
-  if (p.fax) for (const k of ['CFP','CFO']) if (Array.isArray(p.fax[k])) S.C[k].fax = p.fax[k];
+  const RENOMEAR = {'Alojamento Praças': 'Vestiário Praça', 'Alojamento Oficiais': 'Vestiário Oficial'};
+  if (p.fax) for (const k of ['CFP','CFO']) if (Array.isArray(p.fax[k])) S.C[k].fax = p.fax[k].map(f => ({...f, l: RENOMEAR[f.l] || f.l}));
   if (p.hor && p.vt === 3) S.hor = p.hor; } catch(e){} }
 
 // ---------- Imagem para WhatsApp ----------
