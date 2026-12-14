@@ -130,6 +130,14 @@ details[open] summary::after{transform:rotate(90deg)}
 .nm.quebra::after{content:" ⚠";color:#ff9500}
 .telLin span{flex:1;min-width:0}.telLin b{display:block;font-size:15px}.telLin small{display:block;color:var(--mut);font-size:12px;overflow-wrap:anywhere}
 .telLin input.tel{width:170px;flex:0 0 170px;padding:8px 10px;font-size:15px;text-align:right;background:var(--fill);border:0;border-radius:10px;color:var(--txt)}
+.navdir{display:flex;gap:16px;align-items:center}.link:disabled{opacity:.35}
+.vbarra [data-desfazer]{font-size:15px}
+.telrow{display:flex;gap:8px;align-items:center;grid-column:1/-1}.telrow input.tel{flex:1;min-width:0}
+.telok{flex:0 0 auto;padding:8px 12px!important;font-size:14px!important;border-radius:10px;background:var(--fill)!important;color:var(--mut)!important}
+.telok.pend{background:var(--acc)!important;color:#fff!important}.telok.salvo{background:rgba(52,199,89,.16)!important;color:#248a3d!important}
+.telLin .telrow{flex:0 0 auto}.telLin .telrow input.tel{width:150px;flex:0 0 150px}
+#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:50;background:rgba(28,28,30,.92);color:#fff;
+  padding:10px 18px;border-radius:999px;font-size:15px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.25);animation:subir .35s var(--mola) both}
 .livreAviso{background:rgba(88,86,214,.12);color:#4b49c9;border-radius:10px;padding:10px 12px;margin:0 0 10px;font-size:14px;font-weight:600}
 .nm.cel{border:1px dashed rgba(88,86,214,.45)}.nm.cel.livre{background:rgba(88,86,214,.14);color:#4b49c9;font-weight:700;border-style:solid}
 #escuro{z-index:28!important}#folha{z-index:29!important}
@@ -259,7 +267,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 </head>
 <body>
 <main>
-<header id="nav"><div class="barra"><span class="tit" id="titPeq">Militares</span><button id="novoServ" class="link">Novo serviço</button></div></header>
+<header id="nav"><div class="barra"><span class="tit" id="titPeq">Militares</span><span class="navdir"><button class="link" data-desfazer disabled>↶ Desfazer</button><button id="novoServ" class="link">Novo serviço</button></span></div></header>
 <div class="grande"><h1 id="titGrande">Militares</h1><img class="logo" src="icone-192.png" alt=""></div>
 <div class="segwrap" id="segWrap"><div class="tabs"><button id="tab-CFP" class="on">CFP</button><button id="tab-CFO">CFO</button></div></div>
 
@@ -360,9 +368,10 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 16 (copa com 2)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 17 (OK e desfazer)</div>
 </section>
 </main>
+<div id="toast" hidden></div>
 
 <nav class="tabbar">
   <button data-aba="mil" class="on"><i>👥</i>Militares</button>
@@ -373,7 +382,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 
 <!-- páginas de tela cheia -->
 <div id="pgEscala" class="pagina" hidden>
-  <div class="vbarra"><button class="link" data-fechar="pgEscala">‹ Voltar</button><b>Escala montada</b><span style="width:60px"></span></div>
+  <div class="vbarra"><button class="link" data-fechar="pgEscala">‹ Voltar</button><b>Escala montada</b><button class="link" data-desfazer disabled>↶ Desfazer</button></div>
   <div class="vconteudo"><p class="mut" style="margin:0 0 8px">Turnos: toque em dois nomes para trocar os horários (a faxina não muda).</p><div id="avisos" class="avisos"></div><div id="resultado" class="scroll"></div></div>
 </div>
 <div id="pgFaxina" class="pagina" hidden>
@@ -780,7 +789,7 @@ document.addEventListener('click', e => {
   else if (t.dataset.cadsave) { const n = decodeURIComponent(t.dataset.cadsave), q = s2 => document.querySelector(`[${s2}="${t.dataset.cadsave}"]`);
     const nome = q('data-cadn').value.trim().replace(/\s+/g, ' ');
     if (!nome) { q('data-cadn').focus(); return; }
-    CAD[n] = {gf: q('data-cadg').value, n: nome}; salvarCad(); vibrar(10); t.blur(); renderRel(); }
+    CAD[n] = {gf: q('data-cadg').value, n: nome}; salvarCad(); salvarServico(); vibrar(10); t.blur(); renderRel(); toast('✓ Salvo'); }
   else if (t.dataset.fq) { const [i, d2] = t.dataset.fq.split('|').map(Number); c.fax[i].q = Math.max(1, Math.min(6, c.fax[i].q + d2)); refazFaxina(); salvarPref(); renderFax(); render(); }
   else if (t.dataset.fd) { c.fax.splice(+t.dataset.fd, 1); refazFaxina(); salvarPref(); renderFax(); render(); }
   else if (t.id === 'faxAdd') { c.fax.push({l:'', q:1}); renderFax(); const ins = $('faxLista').querySelectorAll('input'); ins[ins.length-1].focus(); }
@@ -1236,7 +1245,11 @@ new MutationObserver(() => { const ps = [...$('pessoas').children], sig = ps.map
 // ---------- Relatório de serviço do CFO (impressão no modelo da ABMPR) ----------
 let TEL = {}; // telefones digitados no app (ficam só neste celular)
 try { TEL = JSON.parse(localStorage.getItem('escala-tel') || '{}'); } catch(e) {}
-const salvarTel = () => { try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} };
+const salvarTel = () => { try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} if (typeof salvarServico === 'function') salvarServico(); };
+// grava o telefone digitado (OK, Enter ou ao sair do campo) e mostra "✓ Salvo"
+function gravarTel(inp){ const n = decodeURIComponent(inp.dataset.tel), v = mascaraTel(inp.value); inp.value = v;
+  if ((TEL[n] ?? null) !== v || !(n in TEL)) { TEL[n] = v; salvarTel(); }
+  const ok = inp.parentNode.querySelector('.telok'); if (ok) { ok.textContent = '✓ Salvo'; ok.classList.remove('pend'); ok.classList.add('salvo'); setTimeout(() => { ok.textContent = 'OK'; ok.classList.remove('salvo'); }, 1600); } }
 // militares cadastrados no próprio app (fora do arquivo do efetivo); ficam só neste celular
 let CAD = {}; try { CAD = JSON.parse(localStorage.getItem('escala-cad') || '{}'); } catch(e) {}
 const salvarCad = () => { try { localStorage.setItem('escala-cad', JSON.stringify(CAD)); } catch(e) {} };
@@ -1318,7 +1331,7 @@ function renderRel(){
         <input data-cadn="${encodeURIComponent(n)}" placeholder="Nome completo" value="${esc(c.n || '')}">
         <button data-cadsave="${encodeURIComponent(n)}">Salvar</button></div>`; }).join('') + '</div>' : '';
   $('relLista').innerHTML = [...R.cmt.map(n => ['CMT GU', n]), ...R.plantao.map(n => ['PLANTÃO', n])].map(([rot, n]) => `<div class="plant"><b>${rot}</b><span>${nomeHtml(n)}</span>
-    <input class="tel" type="tel" inputmode="tel" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"></div>`).join('');
+    <div class="telrow"><input class="tel" type="tel" inputmode="tel" enterkeyhint="done" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(n)}" value="${esc(telDe(n))}"><button class="telok" data-telok="${encodeURIComponent(n)}">OK</button></div></div>`).join('');
 }
 const BRASAO_PR = new Image(); BRASAO_PR.src = 'brasao-pr.png';
 const BRASAO_CB = new Image(); BRASAO_CB.src = 'brasao-cbmpr.png';
@@ -1332,7 +1345,7 @@ const descVerif = (k, v) => (v.st === 'Com Alteração') ? (NIVEL_VERIF.includes
 const relxNovo = () => ({alt: '', ver: ITENS_VERIF.map(() => ({st: 'Sem Alteração', niv: '', desc: ''}))});
 try { S.relx = JSON.parse(localStorage.getItem('escala-relx') || 'null'); } catch(e) {}
 if (!S.relx || !Array.isArray(S.relx.ver)) S.relx = relxNovo();
-const salvarRelx = () => { try { localStorage.setItem('escala-relx', JSON.stringify(S.relx)); } catch(e) {} };
+const salvarRelx = () => { try { localStorage.setItem('escala-relx', JSON.stringify(S.relx)); } catch(e) {} if (typeof salvarServico === 'function') salvarServico(); };
 // escala calculada de um curso (sem trocar a tela)
 function dadosCurso(k){
   const prev = S.curso; S.curso = k;
@@ -1537,7 +1550,7 @@ document.addEventListener('input', e => { const t = e.target;
   if (t.dataset && t.dataset.vdesc !== undefined) { S.relx.ver[+t.dataset.vdesc].desc = t.value; salvarRelx(); return; }
   if (t.id === 'relOf') S.rel.ofDia = t.value; else if (t.id === 'relAdj') S.rel.adj = t.value;
   // o que for digitado fica guardado à parte: carregar um efetivo novo não apaga
-  else if (t.dataset && t.dataset.tel) { const n = decodeURIComponent(t.dataset.tel); t.value = mascaraTel(t.value); TEL[n] = t.value; salvarTel(); } });
+  else if (t.dataset && t.dataset.tel) { t.value = mascaraTel(t.value); const ok = t.parentNode.querySelector('.telok'); if (ok) { ok.textContent = 'OK'; ok.classList.add('pend'); } } });
 $('relImg').onclick = relImagem; $('relPdf').onclick = relPdf; $('relComp').onclick = relCompleto;
 // prévia: mostra o relatório como vai sair, antes de baixar
 let VISOR_MODO = 'plantao';
@@ -1759,7 +1772,7 @@ function renderTel(){
   const vis = lista.filter(x => !q || norm(x.nome + ' ' + x.comp).includes(q)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt'));
   $('telTit').textContent = `Telefones · ${S.curso}`;
   $('telLista').innerHTML = vis.length ? vis.map(x => `<div class="lin telLin"><span><b>${esc(x.nome)}</b><small>${esc(x.comp)}</small></span>
-    <input class="tel" type="tel" inputmode="tel" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(x.nome)}" value="${esc(telDe(x.nome))}"></div>`).join('')
+    <div class="telrow"><input class="tel" type="tel" inputmode="tel" enterkeyhint="done" placeholder="(DDD) 99999-9999" data-tel="${encodeURIComponent(x.nome)}" value="${esc(telDe(x.nome))}"><button class="telok" data-telok="${encodeURIComponent(x.nome)}">OK</button></div></div>`).join('')
     : `<div class="lin"><span class="mut">${EFETIVO.length ? 'Ninguém encontrado.' : 'Carregue o efetivo primeiro (Ajustes → Efetivo).'}</span></div>`;
 }
 $('abrirTel').onclick = () => { $('telBusca').value = ''; renderTel(); abrirPg('pgTel'); };
@@ -1786,9 +1799,30 @@ function dica(k){
 // atualizações da tela nova junto com as da lógica
 // guarda o serviço do dia (nomes, marcações, trocas) até tocar em "Novo serviço"
 const CONJ = ['ae', 'fixG', 'cmt', 'resp', 'fem', 'sob', 'gost'];
+function fotografia(){ const C = {}; for (const k of ['CFP', 'CFO']) { const c = S.C[k], o = {}; for (const [ch, v] of Object.entries(c)) if (ch !== 'fax') o[ch] = v instanceof Set ? [...v] : v; C[k] = o; }
+  return {C, data: $('data').value, tipo: $('tipo').value, rel: S.rel, hor: S.hor, vt: 3, relx: S.relx, tel: TEL, cad: CAD}; }
 let tSalvar; function salvarServico(){ clearTimeout(tSalvar); tSalvar = setTimeout(() => { try {
-  const C = {}; for (const k of ['CFP', 'CFO']) { const c = S.C[k], o = {}; for (const [ch, v] of Object.entries(c)) o[ch] = v instanceof Set ? [...v] : v; C[k] = o; }
-  localStorage.setItem('escala-servico', JSON.stringify({C, data: $('data').value, tipo: $('tipo').value, rel: S.rel, hor: S.hor, vt: 3})); } catch(e) {} }, 300); }
+  const txt = JSON.stringify(fotografia()); localStorage.setItem('escala-servico', txt); registrar(txt); } catch(e) {} }, 300); }
+// histórico para o botão Desfazer (cada alteração vira um passo)
+const HIST = [];
+function registrar(txt){
+  if (S.restaurando) { HIST[HIST.length - 1] = txt; S.restaurando = false; }
+  else if (HIST[HIST.length - 1] !== txt) { HIST.push(txt); if (HIST.length > 40) HIST.shift(); }
+  document.querySelectorAll('[data-desfazer]').forEach(b => b.disabled = HIST.length < 2);
+}
+function desfazer(){
+  if (HIST.length < 2) { toast('Nada para desfazer'); return; }
+  HIST.pop(); const o = JSON.parse(HIST[HIST.length - 1]);
+  for (const k of ['CFP', 'CFO']) { const c = S.C[k], g = o.C[k] || {}; for (const [ch, v] of Object.entries(g)) c[ch] = CONJ.includes(ch) ? new Set(v || []) : v; }
+  $('data').value = o.data || $('data').value; $('tipo').value = o.tipo || $('tipo').value; S.rel = o.rel || S.rel; S.hor = o.hor || {};
+  if (o.relx) { S.relx = o.relx; try { localStorage.setItem('escala-relx', JSON.stringify(S.relx)); } catch(e) {} }
+  if (o.tel) { TEL = o.tel; try { localStorage.setItem('escala-tel', JSON.stringify(TEL)); } catch(e) {} }
+  if (o.cad) { CAD = o.cad; try { localStorage.setItem('escala-cad', JSON.stringify(CAD)); } catch(e) {} }
+  $('nomes').value = cur().nomes || ''; S.sel = null; S.restaurando = true; $('imgBox').innerHTML = '';
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  atualizar(false); if (!$('pgTel').hidden) renderTel(); vibrar(10); toast('Alteração desfeita');
+}
+let tToast; function toast(m){ const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tToast); tToast = setTimeout(() => t.hidden = true, 1800); }
 function lerServico(){ try { const o = JSON.parse(localStorage.getItem('escala-servico') || 'null'); if (!o || !o.C) return false;
   for (const k of ['CFP', 'CFO']) { const c = S.C[k], g = o.C[k] || {}; for (const [ch, v] of Object.entries(g)) { if (ch === 'fax') continue; c[ch] = CONJ.includes(ch) ? new Set(v || []) : v; }   // locais de faxina vêm dos Ajustes, não do serviço salvo
     if (o.vt !== 3) { c.pt = novoCurso(k).pt; c.plano = null; } }
@@ -1803,6 +1837,11 @@ const _render = render; render = function(){ _render(); uiPos(); salvarServico()
   tipoPelaData(); lerPref(); lerEfetivo(); mostrarEfetivo(); if (!lerLink()) { const tinha = lerServico(); atualizar(!tinha); }
   S.livre = false; $('modoLivre').checked = false;   // modo livre sempre começa desligado
   irAba('mil'); setTimeout(() => dica('ler'), 600);
+  document.addEventListener('click', e => { const t = e.target.closest('[data-desfazer], [data-telok]'); if (!t) return;
+    if (t.dataset.desfazer !== undefined) desfazer();
+    else { const inp = t.parentNode.querySelector('input.tel'); if (inp) gravarTel(inp); } });
+  document.addEventListener('change', e => { if (e.target.dataset && e.target.dataset.tel) gravarTel(e.target); });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset && e.target.dataset.tel) { e.preventDefault(); e.target.blur(); } });
   window.addEventListener('hashchange', lerLink);
 })();
 </script>
