@@ -360,7 +360,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 15 (copa do alojamento CFO)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 16 (copa com 2)</div>
 </section>
 </main>
 
@@ -433,7 +433,7 @@ const FAXINA = {
   CFO: ['Coordenação CFO','Corredor e copa sala de aula','Banheiro Masculino sala de aula','Banheiro Feminino sala de aula','Banheiro Feminino bloco alojamento','Banheiro 3','Banheiro 4','Banheiro 5','Copa alojamento']
 };
 // banheiro masculino e pátio precisam de no mínimo 2; feminino e demais, 1
-const qtdPadrao = l => /banheiro\s+mascul|p[áa]tio/i.test(l) ? 2 : 1;
+const qtdPadrao = l => /banheiro\s+mascul|p[áa]tio|copa\s+aloj/i.test(l) ? 2 : 1;
 const DIAS = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
 
 // ---------- Estado ----------
@@ -837,10 +837,10 @@ $('embaralhar').onclick = () => Folha.abrir(() => `<div class="arrasta"><h3>Sort
   <button class="perigo" data-acao="sortear" style="width:100%">Sortear de novo</button><button data-acao="fechar" style="width:100%;margin-top:10px">Cancelar</button>`);
 $('gerar').onclick = gerarImagem;
 
-function salvarPref(){ try { localStorage.setItem('escala-pref2', JSON.stringify({fax:{CFP:S.C.CFP.fax, CFO:S.C.CFO.fax}, hor:S.hor, vt: 3})); } catch(e){} }
+function salvarPref(){ try { localStorage.setItem('escala-pref2', JSON.stringify({fax:{CFP:S.C.CFP.fax, CFO:S.C.CFO.fax}, hor:S.hor, vt: 3, copa2: true})); } catch(e){} }
 function lerPref(){ try { const p = JSON.parse(localStorage.getItem('escala-pref2')||'{}');
   const RENOMEAR = {'Alojamento Praças': 'Vestiário Praça', 'Alojamento Oficiais': 'Vestiário Oficial'};
-  if (p.fax) for (const k of ['CFP','CFO']) if (Array.isArray(p.fax[k])) S.C[k].fax = p.fax[k].map(f => ({...f, l: RENOMEAR[f.l] || f.l}));
+  if (p.fax) for (const k of ['CFP','CFO']) if (Array.isArray(p.fax[k])) S.C[k].fax = p.fax[k].map(f => ({...f, l: RENOMEAR[f.l] || f.l, q: !p.copa2 && /copa\s+aloj/i.test(f.l) ? 2 : f.q}));
   if (p.hor && p.vt === 3) S.hor = p.hor; } catch(e){} }
 
 // ---------- Imagem para WhatsApp ----------
@@ -1790,7 +1790,7 @@ let tSalvar; function salvarServico(){ clearTimeout(tSalvar); tSalvar = setTimeo
   const C = {}; for (const k of ['CFP', 'CFO']) { const c = S.C[k], o = {}; for (const [ch, v] of Object.entries(c)) o[ch] = v instanceof Set ? [...v] : v; C[k] = o; }
   localStorage.setItem('escala-servico', JSON.stringify({C, data: $('data').value, tipo: $('tipo').value, rel: S.rel, hor: S.hor, vt: 3})); } catch(e) {} }, 300); }
 function lerServico(){ try { const o = JSON.parse(localStorage.getItem('escala-servico') || 'null'); if (!o || !o.C) return false;
-  for (const k of ['CFP', 'CFO']) { const c = S.C[k], g = o.C[k] || {}; for (const [ch, v] of Object.entries(g)) c[ch] = CONJ.includes(ch) ? new Set(v || []) : v; c.fax = c.fax || novoCurso(k).fax;
+  for (const k of ['CFP', 'CFO']) { const c = S.C[k], g = o.C[k] || {}; for (const [ch, v] of Object.entries(g)) { if (ch === 'fax') continue; c[ch] = CONJ.includes(ch) ? new Set(v || []) : v; }   // locais de faxina vêm dos Ajustes, não do serviço salvo
     if (o.vt !== 3) { c.pt = novoCurso(k).pt; c.plano = null; } }
   if (o.data) $('data').value = o.data; if (o.tipo) $('tipo').value = o.tipo; S.rel = o.rel || S.rel; if (o.hor && o.vt === 3) S.hor = o.hor;
   $('nomes').value = cur().nomes || ''; return !!(S.C.CFP.nomes || S.C.CFO.nomes); } catch(e) { return false; } }
