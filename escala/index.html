@@ -360,7 +360,7 @@ main{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
   <div class="mut" style="margin:6px 4px 0">Valem para o curso selecionado (CFP/CFO) na aba Militares.</div>
   <div class="sech">Ajuda</div>
   <div class="caixa"><button class="lin linBtn" id="verDicas"><span style="color:var(--acc)">Ver dicas de uso novamente</span></button></div>
-  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 14 (vestiários)</div>
+  <div class="mut" id="versao" style="text-align:center;margin:18px 0 0">Versão 15 (copa do alojamento CFO)</div>
 </section>
 </main>
 
@@ -569,6 +569,13 @@ function faxina(pl, min){
       if (c2.length) { res[l].push(c2[0]); carga[c2[0]]++; } });
     const pO = livres.length ? livres : fila; let i = 0;
     vO.forEach(l => { for (let t = 0; t < pO.length; t++) { const n = pO[(i++) % pO.length]; if (!res[l].includes(n)) { res[l].push(n); break; } } });
+  }
+  // CFO: quem ficou com menos faxinas que os outros vai também para a Copa do alojamento (junto com quem já está lá)
+  if (S.curso === 'CFO' && fila.length) {
+    const copa = locais.find(l => /copa\s+aloj/i.test(l));
+    if (copa) { const n = {}; fila.forEach(m => n[m] = 0); locais.forEach(l => res[l].forEach(m => n[m] = (n[m] || 0) + 1));
+      const vals = Object.values(n), mn = Math.min(...vals), mx = Math.max(...vals);
+      if (mn < mx) fila.filter(m => n[m] === mn && !res[copa].includes(m)).forEach(m => res[copa].push(m)); }
   }
   const lista = locais.map(local => ({local, quem: res[local]}));
   // café: missão extra (não exclusiva) — de preferência quem não pegou banheiro e tem menos tarefas
